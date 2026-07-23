@@ -1,0 +1,65 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.venv/
+venv/
+*.egg-info/
+
+# Environment files and credentials
+.env
+.env.*
+!.env.example
+!.env.*.example
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env.*.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+credentials*.json
+secrets*.json
+
+# Frontend
+node_modules/
+**/node_modules/
+**/.vite/
+frontend/dist/
+
+# Editors and operating systems
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Local tools and generated metadata
+.agents/
+.architectiq/
+.dist/
+
+# Runtime data
+*.log
+logs/
+uploads/
+tmp/
+temp/
+*.db
+*.sqlite
+*.sqlite3
+
+# Generated research artifacts
+research/benchmark_results/*/
+
+# Release builds
+build/
+dist/

@@ -1,0 +1,8 @@
+import { Lightbulb, Route, Sparkles } from 'lucide-react'
+import type { ExplanationPayload } from '../../types/workflow'
+import { Alert } from '../../components/ui/Alert'
+import { Panel } from '../../components/ui/Panel'
+
+export function ExplanationViewer({ explanation }: { explanation: ExplanationPayload }) {
+  return <Panel title="Why this visualization?" description="A transparent account of the workflow decision"><div className="rounded-xl bg-blue-50 p-4"><div className="flex items-center gap-2 font-semibold text-blue-950"><Lightbulb className="h-5 w-5" />Summary</div><p className="mt-2 text-sm leading-6 text-blue-900/80">{explanation.summary}</p></div><div className="mt-5 space-y-4">{explanation.decision_steps.map((step) => <div className="grid grid-cols-[2rem_1fr] gap-3" key={`${step.sequence}-${step.category}`}><span className="grid h-8 w-8 place-items-center rounded-full bg-slate-950 text-xs font-bold text-white">{step.sequence}</span><div><div className="flex items-center gap-2"><Route className="h-4 w-4 text-blue-600" /><p className="font-semibold text-slate-900">{step.category}</p></div><p className="mt-1 text-sm leading-6 text-slate-600">{step.statement}</p></div></div>)}</div><div className="mt-5 rounded-xl border border-slate-200 p-4"><div className="flex items-center gap-2 text-sm font-semibold text-slate-900"><Sparkles className="h-4 w-4 text-blue-600" />Chart selection</div><p className="mt-2 text-sm leading-6 text-slate-600">{explanation.selected_chart_reason}</p></div>{explanation.warnings.length > 0 && <div className="mt-4"><Alert title="Things to keep in mind" tone="warning">{explanation.warnings.join(' ')}</Alert></div>}</Panel>
+}

@@ -1,0 +1,8 @@
+import { ArrowRight, Sparkles } from 'lucide-react'
+import { useState, type FormEvent } from 'react'
+
+export function QueryEditor({ onSubmit, pending = false }: { onSubmit: (query: string) => void; pending?: boolean }) {
+  const [query, setQuery] = useState('')
+  const submit = (event: FormEvent) => { event.preventDefault(); const normalized = query.trim(); if (normalized) onSubmit(normalized) }
+  return <form onSubmit={submit}><label htmlFor="analysis-query" className="mb-2 block text-sm font-semibold text-slate-800">What do you want to understand?</label><div className="rounded-2xl border border-slate-200 bg-white p-2 shadow-sm focus-within:border-blue-400 focus-within:ring-4 focus-within:ring-blue-100"><textarea id="analysis-query" rows={4} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Example: Compare monthly revenue by region and highlight the strongest trend" className="w-full resize-none rounded-xl border-0 bg-transparent px-3 py-2 text-base text-slate-950 outline-none placeholder:text-slate-400" /><div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-2 pt-2"><span className="flex items-center gap-2 text-xs text-slate-500"><Sparkles className="h-4 w-4 text-blue-600" />VizMind selects and validates the visualization</span><button disabled={!query.trim() || pending} className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300">{pending ? 'Running workflow…' : 'Generate insight'}<ArrowRight className="h-4 w-4" /></button></div></div></form>
+}

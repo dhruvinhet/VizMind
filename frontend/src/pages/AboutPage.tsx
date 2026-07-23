@@ -1,0 +1,7 @@
+import { Blocks, Braces, GitBranch, ShieldCheck } from 'lucide-react'
+import { Card } from '../components/ui/Card'
+import { PageHeader } from '../components/ui/PageHeader'
+
+export function AboutPage() {
+  return <div className="mx-auto max-w-4xl"><PageHeader eyebrow="VizMind Studio" title="Visualization decisions, made visible" description="A production interface over the versioned VizMind workflow API." /><Card className="overflow-hidden"><div className="bg-slate-950 p-7 text-white sm:p-9"><p className="max-w-2xl text-lg leading-8 text-slate-300">VizMind Studio turns a dataset and a natural-language question into a visualization, then keeps the supporting explanation, validation, and execution metadata in view.</p></div><div className="grid gap-px bg-slate-200 sm:grid-cols-2">{[[GitBranch, 'API-first', 'The interface communicates only with versioned REST endpoints.'], [ShieldCheck, 'Auditable', 'Validation and reasoning stay beside every result.'], [Braces, 'Deterministic output', 'Renderer specifications are produced by the backend.'], [Blocks, 'Modular by design', 'Features remain independently testable and replaceable.']].map(([Icon, title, text]) => <div className="bg-white p-6" key={String(title)}><Icon className="h-5 w-5 text-blue-600" /><h2 className="mt-3 font-semibold text-slate-950">{String(title)}</h2><p className="mt-2 text-sm leading-6 text-slate-600">{String(text)}</p></div>)}</div></Card></div>
+}

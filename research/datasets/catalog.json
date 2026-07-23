@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "generation": "app.evaluation.datasets.ScenarioDatasetFactory",
+  "license": "Generated synthetic data; distributed under the repository license.",
+  "datasets": [
+    {"scenario": "small_dataset", "rows": 100, "columns": 4, "profile": "small"},
+    {"scenario": "medium_dataset", "rows": 1000, "columns": 6, "profile": "medium"},
+    {"scenario": "large_dataset", "rows": 10000, "columns": 8, "profile": "large"},
+    {"scenario": "wide_dataset", "rows": 250, "columns": 100, "profile": "wide"},
+    {"scenario": "high_cardinality", "rows": 1000, "columns": 4, "profile": "high_cardinality"},
+    {"scenario": "time_series", "rows": 1000, "columns": 4, "profile": "time_series"},
+    {"scenario": "mixed_types", "rows": 500, "columns": 6, "profile": "mixed_types"},
+    {"scenario": "missing_value_heavy", "rows": 500, "columns": 6, "profile": "missing_heavy"}
+  ]
+}

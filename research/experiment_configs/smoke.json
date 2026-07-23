@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "framework_version": "1.0.0",
+  "iterations": 2,
+  "output_basename": "smoke-benchmark",
+  "scenarios": ["small_dataset"]
+}

@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "If you use VizMind in research, please cite this software release."
+title: "VizMind: A Deterministic Visualization Intelligence Framework"
+type: software
+version: 1.0.0
+date-released: 2026-07-23
+license: MIT
+authors:
+  - family-names: "VizMind Contributors"
+repository-code: "https://github.com/vizmind-framework/vizmind"
+url: "https://github.com/vizmind-framework/vizmind"
+keywords:
+  - visualization intelligence
+  - deterministic analytics
+  - explainable visualization
+  - research software

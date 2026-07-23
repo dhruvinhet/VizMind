@@ -1,0 +1,1 @@
+"""VizMind backend application package."""

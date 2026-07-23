@@ -1,0 +1,37 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    environment:
+      VIZMIND_ENVIRONMENT: production
+      VIZMIND_CORS_ORIGINS: '["http://localhost:5173"]'
+      VIZMIND_LLM_PROVIDER: ${VIZMIND_LLM_PROVIDER:-ollama}
+      VIZMIND_LLM_REQUEST_TIMEOUT_SECONDS: ${VIZMIND_LLM_REQUEST_TIMEOUT_SECONDS:-60}
+      VIZMIND_NVIDIA_API_KEY: ${VIZMIND_NVIDIA_API_KEY:-}
+      VIZMIND_NVIDIA_BASE_URL: ${VIZMIND_NVIDIA_BASE_URL:-https://integrate.api.nvidia.com}
+      VIZMIND_NVIDIA_MODEL: ${VIZMIND_NVIDIA_MODEL:-meta/llama-3.1-8b-instruct}
+      VIZMIND_OLLAMA_BASE_URL: ${VIZMIND_OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      VIZMIND_OLLAMA_MODEL: ${VIZMIND_OLLAMA_MODEL:-llama3.1:8b}
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v2/health')"
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/frontend.Dockerfile
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "5173:8080"

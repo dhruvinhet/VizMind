@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vizmind.dev/schemas/benchmark-report-v1.json",
+  "title": "VizMind Benchmark Report",
+  "type": "object",
+  "required": ["report_id", "framework_version", "summary", "scenario_summaries", "results"],
+  "properties": {
+    "report_id": {"type": "string", "pattern": "^report_[a-f0-9]{24}$"},
+    "framework_version": {"type": "string"},
+    "summary": {"type": "object"},
+    "scenario_summaries": {"type": "object"},
+    "results": {"type": "array", "minItems": 1}
+  },
+  "additionalProperties": false
+}

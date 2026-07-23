@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "framework_version": "1.0.0",
+  "iterations": 3,
+  "output_basename": "vizmind-benchmark",
+  "scenarios": [
+    "small_dataset",
+    "medium_dataset",
+    "large_dataset",
+    "wide_dataset",
+    "high_cardinality",
+    "time_series",
+    "mixed_types",
+    "missing_value_heavy"
+  ]
+}

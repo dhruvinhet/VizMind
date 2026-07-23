@@ -1,0 +1,13 @@
+﻿Date,Region,Product,Revenue,Units
+2026-01-01,North,Alpha,1200,12
+2026-01-01,South,Alpha,900,10
+2026-01-01,East,Beta,1500,15
+2026-01-01,West,Beta,1100,11
+2026-02-01,North,Alpha,1350,13
+2026-02-01,South,Gamma,980,9
+2026-02-01,East,Beta,1650,17
+2026-02-01,West,Gamma,1250,12
+2026-03-01,North,Beta,1480,14
+2026-03-01,South,Alpha,1050,11
+2026-03-01,East,Gamma,1720,18
+2026-03-01,West,Alpha,1310,13
