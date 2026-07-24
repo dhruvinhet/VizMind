@@ -67,7 +67,7 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@v7
         with:
           context: .
           file: docker/backend.Dockerfile
@@ -75,7 +75,7 @@ jobs:
           provenance: mode=max
           sbom: true
           tags: ghcr.io/${{ github.repository_owner }}/vizmind-backend:${{ github.ref_name }}
-      - uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@v7
         with:
           context: .
           file: docker/frontend.Dockerfile
