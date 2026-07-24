@@ -38,7 +38,7 @@ jobs:
         working-directory: frontend
       - run: tar -czf vizmind-frontend.tar.gz -C frontend/dist .
       - run: tar -czf vizmind-research-package.tar.gz research docs/research CITATION.cff
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-assets
           path: |
