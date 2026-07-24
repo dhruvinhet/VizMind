@@ -3,6 +3,7 @@
 .agents
 .architectiq
 .dist
+.vizmind-data
 .venv
 **/__pycache__
 **/.pytest_cache

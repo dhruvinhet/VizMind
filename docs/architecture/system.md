@@ -36,3 +36,6 @@ Provider integrations are selected through environment configuration.
 
 See [backend modules](backend.md), [frontend architecture](frontend.md), and the
 [deployment guide](../deployment/production.md).
+
+The extensible chart catalog, ranking lifecycle, and renderer-native alternative
+policy are documented in the [visualization platform](visualization-platform.md).

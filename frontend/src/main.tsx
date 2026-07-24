@@ -5,7 +5,10 @@ import { BrowserRouter } from 'react-router-dom'
 
 import App from './App'
 import { queryClient } from './app/queryClient'
+import { installCrossTabSync } from './stores/sync'
 import './styles.css'
+
+installCrossTabSync()
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

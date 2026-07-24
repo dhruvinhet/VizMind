@@ -6,6 +6,10 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.models.intent import AggregationIntent, FilterIntent, SortIntent
+from app.visualizations.models import (
+    RendererConfiguration,
+    VisualizationRecommendation,
+)
 
 NonEmptyString = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
@@ -70,6 +74,8 @@ class VisualizationPlan(BaseModel):
 
     task: NonEmptyString
     recommended_chart: ChartType
+    visualization_id: NonEmptyString | None = None
+    renderer_configuration: RendererConfiguration | None = None
     x_encoding: EncodingSpec | None = None
     y_encoding: EncodingSpec | None = None
     color_encoding: EncodingSpec | None = None
@@ -81,3 +87,5 @@ class VisualizationPlan(BaseModel):
     warnings: list[str] = Field(default_factory=list)
     confidence: float = Field(ge=0.0, le=1.0)
     planner_metadata: PlannerMetadata
+    recommendations: list[VisualizationRecommendation] = Field(default_factory=list)
+    available_encodings: list[EncodingSpec] = Field(default_factory=list)

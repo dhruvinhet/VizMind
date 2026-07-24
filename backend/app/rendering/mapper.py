@@ -36,11 +36,28 @@ class VisualizationPlanMapper:
             if encoding is not None
         }
         chart_type = RenderableChartType(plan.recommended_chart.value)
-        chart_label = CHART_LABELS[chart_type]
+        chart_label = next(
+            (
+                item.display_name
+                for item in plan.recommendations
+                if item.visualization_id == plan.visualization_id
+            ),
+            CHART_LABELS[chart_type],
+        )
         task_label = plan.task.replace("_", " ").strip().title()
         return RenderableVisualization(
             chart_type=chart_type,
+            visualization_id=plan.visualization_id,
+            renderer_configuration=plan.renderer_configuration,
             encodings=encodings,
+            available_encodings=tuple(
+                RenderableEncoding(
+                    field=encoding.field,
+                    role=RenderableEncodingRole(encoding.role.value),
+                    aggregation=encoding.aggregation,
+                )
+                for encoding in plan.available_encodings
+            ),
             aggregations=[
                 RenderAggregation(
                     measure=aggregation.measure,

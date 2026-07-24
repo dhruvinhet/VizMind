@@ -14,8 +14,8 @@ class DatasetMetadata(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     created_at: datetime
-    loader: Literal["csv", "excel", "json"]
-    format: Literal["csv", "xlsx", "json"]
+    loader: NonEmptyString
+    format: NonEmptyString
     checksum: NonEmptyString
     file_size: int = Field(ge=0)
     encoding: str | None = None

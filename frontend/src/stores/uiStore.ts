@@ -4,12 +4,10 @@ import type { NotificationItem, NotificationTone } from '../types/ui'
 
 interface UiState {
   sidebarOpen: boolean
-  loadingMessage: string | null
   notifications: NotificationItem[]
   toggleSidebar: () => void
   closeSidebar: () => void
-  setLoading: (message: string | null) => void
-  notify: (title: string, tone?: NotificationTone, message?: string) => void
+  notify: (title: string, tone?: NotificationTone, message?: string, diagnostics?: string) => void
   dismissNotification: (id: string) => void
 }
 
@@ -17,16 +15,18 @@ let notificationSequence = 0
 
 export const useUiStore = create<UiState>((set) => ({
   sidebarOpen: false,
-  loadingMessage: null,
   notifications: [],
   toggleSidebar: () => set((state) => ({ sidebarOpen: !state.sidebarOpen })),
   closeSidebar: () => set({ sidebarOpen: false }),
-  setLoading: (loadingMessage) => set({ loadingMessage }),
-  notify: (title, tone = 'info', message) => {
+  notify: (title, tone = 'info', message, diagnostics) => {
     notificationSequence += 1
+    const id = `notice-${notificationSequence}`
     set((state) => ({
-      notifications: [...state.notifications, { id: `notice-${notificationSequence}`, title, message, tone }],
+      notifications: [...state.notifications, { id, title, message, tone, diagnostics }].slice(-5),
     }))
+    globalThis.setTimeout(() => {
+      set((state) => ({ notifications: state.notifications.filter((item) => item.id !== id) }))
+    }, 8_000)
   },
   dismissNotification: (id) => set((state) => ({ notifications: state.notifications.filter((item) => item.id !== id) })),
 }))

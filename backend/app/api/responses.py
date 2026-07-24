@@ -51,10 +51,11 @@ class HealthData(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    status: Literal["healthy"] = "healthy"
+    status: Literal["healthy", "degraded"] = "healthy"
     framework_version: NonEmptyString
     available_renderers: tuple[NonEmptyString, ...]
     registered_workflow_stages: tuple[NonEmptyString, ...]
+    dependencies: dict[NonEmptyString, bool] = Field(default_factory=dict)
 
 
 class VersionData(BaseModel):
@@ -74,7 +75,7 @@ class UploadData(BaseModel):
 
     upload_id: NonEmptyString
     filename: NonEmptyString
-    format: Literal["csv", "xlsx", "json"]
+    format: Literal["csv", "xlsx", "json", "parquet"]
     size_bytes: int = Field(ge=0)
     checksum: NonEmptyString
 

@@ -48,7 +48,14 @@ class RetentionManager:
                 workflow.expires_at
                 or retention_start + self._policy.completed_workflow_ttl
             )
-            if workflow.status is WorkflowStatus.COMPLETED and expires_at <= current:
+            if (
+                workflow.status
+                in {
+                    WorkflowStatus.COMPLETED,
+                    WorkflowStatus.FAILED,
+                }
+                and expires_at <= current
+            ):
                 self._workflows.delete(workflow.workflow_id)
                 removed_workflows.append(workflow.workflow_id)
 

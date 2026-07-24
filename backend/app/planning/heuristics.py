@@ -59,6 +59,10 @@ class HeuristicScorer:
             score -= 1.5
             reasons.append("task mismatch")
 
+        if self._rules.is_explicit_preference(chart, state.intent.chart_preferences):
+            score += 3.0
+            reasons.append("explicit chart preference")
+
         score += self._data_compatibility_score(state, reasons)
         score += self._encoding_score(state, reasons)
         score += self._aggregation_score(state, reasons)
@@ -113,6 +117,17 @@ class HeuristicScorer:
     ) -> float:
         if state.selected_chart is None:
             return 0.0
+        if state.selected_chart is ChartType.TABLE:
+            if (
+                PlanningDecision.X_AXIS in state.remaining_decisions
+                or PlanningDecision.Y_AXIS in state.remaining_decisions
+            ):
+                return 0.0
+            if state.x_encoding is not None or state.y_encoding is not None:
+                reasons.append("table field retained")
+                return 2.0
+            reasons.append("empty table penalty")
+            return -2.0
         expected_x, expected_y = ENCODING_EXPECTATIONS[state.selected_chart]
         score = 0.0
 
@@ -129,6 +144,9 @@ class HeuristicScorer:
             ):
                 score += 1.0
                 reasons.append("composition color grouping")
+            elif state.selected_chart is ChartType.STACKED_BAR:
+                score -= 3.0
+                reasons.append("missing composition color grouping")
             elif state.color_encoding is not None:
                 score -= 0.25
                 reasons.append("unnecessary color encoding")

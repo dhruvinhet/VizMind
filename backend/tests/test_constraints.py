@@ -1,5 +1,7 @@
 """Synthetic tests for the deterministic symbolic constraint engine."""
 
+from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
@@ -25,6 +27,7 @@ from app.constraints.rules import (
     UnsupportedEncodingCombinationRule,
     ValidationRule,
 )
+from app.data.analyzer import DatasetAnalyzer
 from app.models.intent import AggregationIntent
 from app.planning.plan import (
     ChartType,
@@ -334,3 +337,35 @@ def test_validation_never_mutates_visualization_plan() -> None:
     ConstraintValidator().validate(plan)
 
     assert plan.model_dump(mode="json") == before
+
+
+def test_dataset_grounding_rejects_unknown_and_wrong_type_fields(
+    tmp_path: Path,
+) -> None:
+    """Dataset-aware validation checks truth, not only plan consistency."""
+    source = tmp_path / "sales.csv"
+    source.write_text("region,sales\nEMEA,120\nAPAC,90\n", encoding="utf-8")
+    dataset = DatasetAnalyzer().analyze(source)
+    plan = _valid_bar_plan().model_copy(
+        update={
+            "x_encoding": EncodingSpec(
+                field="missing_region",
+                role=EncodingRole.DIMENSION,
+            ),
+            "y_encoding": EncodingSpec(
+                field="region",
+                role=EncodingRole.MEASURE,
+                aggregation="sum",
+            ),
+            "aggregation_plan": [AggregationIntent(measure="region", function="sum")],
+        }
+    )
+
+    report = ConstraintValidator().validate(plan, dataset)
+
+    assert report.is_valid is False
+    assert report.validation_metadata.rules_executed == 15
+    issue_ids = {issue.rule_id for issue in report.errors}
+    assert "dataset_grounding.unknown_dataset_field" in issue_ids
+    assert "dataset_grounding.measure_type_mismatch" in issue_ids
+    assert "dataset_grounding.aggregation_type_mismatch" in issue_ids

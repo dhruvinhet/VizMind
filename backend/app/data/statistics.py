@@ -123,6 +123,7 @@ def calculate_categorical(
     values: tuple[ScalarValue, ...],
     *,
     top_limit: int = 5,
+    frequency_limit: int = 100,
 ) -> CategoricalStatistics:
     """Calculate type-aware categorical frequencies in stable order."""
     representatives: dict[tuple[str, str], ScalarValue] = {}
@@ -139,7 +140,7 @@ def calculate_categorical(
     return CategoricalStatistics(
         unique_count=len(counter),
         top_values=frequency[:top_limit],
-        frequency=frequency,
+        frequency=frequency[:frequency_limit],
     )
 
 

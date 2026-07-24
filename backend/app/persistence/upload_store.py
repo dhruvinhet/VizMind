@@ -24,7 +24,7 @@ class UploadRepository(Repository[PersistedUpload]):
         *,
         upload_id: str,
         filename: str,
-        format: Literal["csv", "xlsx", "json"],
+        format: Literal["csv", "xlsx", "json", "parquet"],
         size_bytes: int,
         checksum: str,
         temporary_path: str | Path,

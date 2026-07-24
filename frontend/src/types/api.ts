@@ -25,4 +25,7 @@ export interface ApiFailure {
   message: string
   field?: string | null
   requestId?: string
+  workflowId?: string
+  retryable: boolean
+  category: 'cancelled' | 'offline' | 'timeout' | 'validation' | 'provider' | 'server' | 'unknown'
 }

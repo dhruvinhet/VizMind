@@ -2,15 +2,28 @@
 
 from dataclasses import dataclass
 
+from app.data.dataset import Dataset
 from app.models.intent import IntentTensor
 from app.planning.actions import ActionGenerator
 from app.planning.exceptions import PlanningSearchError
 from app.planning.heuristics import HeuristicScorer
-from app.planning.plan import ChartType, PlannerMetadata, VisualizationPlan
+from app.planning.plan import (
+    ChartType,
+    EncodingRole,
+    EncodingSpec,
+    PlannerMetadata,
+    VisualizationPlan,
+)
 from app.planning.rules import SymbolicRuleSet
 from app.planning.search import BeamSearch
 from app.planning.state import PlanningState
 from app.planning.trace import SearchTrace
+from app.visualizations import (
+    VisualizationRankingEngine,
+    VisualizationRecommendation,
+    VisualizationRegistry,
+    create_default_visualization_registry,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,7 +44,12 @@ class PlanningConfig:
 class PlanningEngine:
     """Convert IntentTensor objects into deterministic VisualizationPlans."""
 
-    def __init__(self, config: PlanningConfig | None = None) -> None:
+    def __init__(
+        self,
+        config: PlanningConfig | None = None,
+        *,
+        visualization_registry: VisualizationRegistry | None = None,
+    ) -> None:
         """Initialize symbolic rules, actions, scoring, and beam search."""
         self._config = config or PlanningConfig()
         self._rules = SymbolicRuleSet()
@@ -42,17 +60,68 @@ class PlanningEngine:
             beam_width=self._config.beam_width,
             maximum_depth=self._config.maximum_search_depth,
         )
+        self._visualization_registry = (
+            visualization_registry or create_default_visualization_registry()
+        )
+        self._ranking = VisualizationRankingEngine(self._visualization_registry)
 
-    def plan(self, intent: IntentTensor) -> tuple[VisualizationPlan, SearchTrace]:
+    def plan(
+        self,
+        intent: IntentTensor,
+        dataset: Dataset | None = None,
+    ) -> tuple[VisualizationPlan, SearchTrace]:
         """Search symbolic decisions and return the best plan with its trace."""
-        result = self._search.run(PlanningState.initial(intent))
+        ranked = self._ranking.rank(intent, dataset, limit=12)
+        ranked_intent = intent
+        selected_plugin = (
+            self._visualization_registry.resolve(ranked[0].visualization_id)
+            if ranked
+            else None
+        )
+        if selected_plugin is not None and ChartType(
+            selected_plugin.render().planning_chart
+        ) not in self._rules.candidates_for(
+            intent.task,
+            intent.chart_preferences,
+        ):
+            ranked_intent = intent.model_copy(
+                update={
+                    "chart_preferences": [
+                        selected_plugin.render().planning_chart,
+                    ],
+                }
+            )
+        result = self._search.run(PlanningState.initial(ranked_intent))
         state = result.best_state
         if state.selected_chart is None:
             raise PlanningSearchError("Selected planning state has no chart")
+        if (
+            selected_plugin is not None
+            and selected_plugin.render().planning_chart != state.selected_chart.value
+        ):
+            selected_plugin = next(
+                (
+                    self._visualization_registry.resolve(item.visualization_id)
+                    for item in ranked
+                    if self._visualization_registry.resolve(item.visualization_id)
+                    .render()
+                    .planning_chart
+                    == state.selected_chart.value
+                ),
+                selected_plugin,
+            )
 
         plan = VisualizationPlan(
             task=intent.task,
             recommended_chart=state.selected_chart,
+            visualization_id=(
+                selected_plugin.metadata.visualization_id
+                if selected_plugin is not None
+                else state.selected_chart.value
+            ),
+            renderer_configuration=(
+                selected_plugin.render() if selected_plugin is not None else None
+            ),
             x_encoding=state.x_encoding,
             y_encoding=state.y_encoding,
             color_encoding=state.color_encoding,
@@ -70,8 +139,47 @@ class PlanningEngine:
                 beam_width=self._config.beam_width,
                 search_depth=state.depth,
             ),
+            recommendations=self._ordered_recommendations(
+                (
+                    selected_plugin.metadata.visualization_id
+                    if selected_plugin is not None
+                    else state.selected_chart.value
+                ),
+                ranked,
+            ),
+            available_encodings=self._available_encodings(intent),
         )
         return plan, result.trace
+
+    @staticmethod
+    def _ordered_recommendations(
+        selected: str,
+        recommendations: tuple[VisualizationRecommendation, ...],
+    ) -> list[VisualizationRecommendation]:
+        selected_items = [
+            item for item in recommendations if item.visualization_id == selected
+        ]
+        alternatives = [
+            item for item in recommendations if item.visualization_id != selected
+        ]
+        return [*selected_items, *alternatives[:3]]
+
+    @staticmethod
+    def _available_encodings(intent: IntentTensor) -> list[EncodingSpec]:
+        aggregations = {item.measure: item.function for item in intent.aggregations}
+        dimensions = [
+            EncodingSpec(field=field, role=EncodingRole.DIMENSION)
+            for field in dict.fromkeys(intent.dimensions)
+        ]
+        measures = [
+            EncodingSpec(
+                field=field,
+                role=EncodingRole.MEASURE,
+                aggregation=aggregations.get(field),
+            )
+            for field in dict.fromkeys(intent.measures)
+        ]
+        return [*dimensions, *measures]
 
     @staticmethod
     def _confidence_for(state: PlanningState) -> float:

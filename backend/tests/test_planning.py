@@ -154,3 +154,36 @@ def test_search_depth_limit_fails_without_partial_plan() -> None:
 
     with pytest.raises(PlanningSearchError, match="without a complete"):
         engine.plan(_comparison_intent())
+
+
+def test_explicit_pie_preference_beats_incomplete_stacked_bar() -> None:
+    intent = IntentTensor(
+        original_query="Show yield share by crop type using a pie chart.",
+        task="composition",
+        measures=["yield"],
+        dimensions=["crop_type"],
+        aggregations=[AggregationIntent(measure="yield", function="sum")],
+        chart_preferences=["pie"],
+        confidence=1.0,
+    )
+
+    plan, _ = PlanningEngine().plan(intent)
+
+    assert plan.recommended_chart is ChartType.PIE
+    assert plan.x_encoding is not None
+    assert plan.y_encoding is not None
+
+
+def test_table_preference_retains_a_requested_field() -> None:
+    intent = IntentTensor(
+        original_query="Show farm id, region, and crop type in a table.",
+        task="summary",
+        dimensions=["farm_id", "region", "crop_type"],
+        chart_preferences=["table"],
+        confidence=1.0,
+    )
+
+    plan, _ = PlanningEngine().plan(intent)
+
+    assert plan.recommended_chart is ChartType.TABLE
+    assert plan.x_encoding is not None or plan.y_encoding is not None

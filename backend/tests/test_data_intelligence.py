@@ -17,8 +17,10 @@ from app.data.exceptions import (
     MalformedDataError,
     UnsupportedFileTypeError,
 )
+from app.data.loader import DataLoadLimits, DatasetLoader
 from app.data.relationships import RelationshipKind
 from app.data.schema import PhysicalType, SemanticType
+from app.data.statistics import calculate_categorical
 
 
 def _write_csv(path: Path, content: str, *, encoding: str = "utf-8") -> Path:
@@ -34,6 +36,74 @@ def _sample_csv(path: Path) -> Path:
         "2,APAC,20.5,false,2026-01-02\n"
         "3,EMEA,,true,2026-01-03\n",
     )
+
+
+def test_csv_handles_utf8_bom_semicolon_and_normalized_headers(
+    tmp_path: Path,
+) -> None:
+    source = _write_csv(
+        tmp_path / "regional.csv",
+        "\ufeff Region ; Revenue \nNorth;1,200\nSouth;950\n",
+    )
+
+    dataset = DatasetAnalyzer().analyze(source)
+
+    assert dataset.raw_dataframe.columns == ("Region", "Revenue")
+    assert dataset.row_count == 2
+
+
+def test_loader_enforces_row_and_cell_budgets(tmp_path: Path) -> None:
+    source = _write_csv(tmp_path / "too-many.csv", "name,value\na,1\nb,2\n")
+    analyzer = DatasetAnalyzer(
+        loader=DatasetLoader(
+            DataLoadLimits(max_rows=1, max_cells=2, max_cell_characters=10)
+        )
+    )
+
+    with pytest.raises(MalformedDataError) as error:
+        analyzer.analyze(source)
+
+    assert error.value.issues[0].code == "row_limit_exceeded"
+
+
+def test_currency_percent_boolean_and_common_dates_are_inferred(
+    tmp_path: Path,
+) -> None:
+    source = _write_csv(
+        tmp_path / "business.csv",
+        "amount,rate,active,booked\n"
+        '"$1,200.50",12%,yes,23-Jul-2026\n'
+        '"(€200.00)",5%,no,24-Jul-2026\n',
+    )
+
+    dataset = DatasetAnalyzer().analyze(source)
+    columns = {column.name: column for column in dataset.columns}
+
+    assert columns["amount"].semantic_type is SemanticType.NUMERIC
+    assert columns["rate"].semantic_type is SemanticType.NUMERIC
+    assert columns["active"].semantic_type is SemanticType.BOOLEAN
+    assert columns["booked"].semantic_type is SemanticType.TEMPORAL
+    assert columns["rate"].statistics.numeric is not None
+    assert columns["rate"].statistics.numeric.mean == pytest.approx(0.085)
+
+
+def test_nested_json_fails_with_actionable_error(tmp_path: Path) -> None:
+    source = tmp_path / "nested.json"
+    source.write_text('[{"region":"North","details":{"sales":10}}]', encoding="utf-8")
+
+    with pytest.raises(MalformedDataError) as error:
+        DatasetAnalyzer().analyze(source)
+
+    assert error.value.issues[0].code == "nested_json_not_supported"
+
+
+def test_categorical_frequency_is_bounded_but_cardinality_is_exact() -> None:
+    statistics = calculate_categorical(
+        tuple(f"category-{index}" for index in range(150))
+    )
+
+    assert statistics.unique_count == 150
+    assert len(statistics.frequency) == 100
 
 
 def test_csv_loading_returns_canonical_immutable_dataset(tmp_path: Path) -> None:
@@ -215,7 +285,7 @@ def test_metadata_is_stable_and_source_derived(tmp_path: Path) -> None:
     assert first.metadata.created_at.tzinfo is not None
 
 
-@pytest.mark.parametrize("suffix", [".txt", ".parquet", ""])
+@pytest.mark.parametrize("suffix", [".txt", ""])
 def test_unsupported_files_return_structured_errors(
     tmp_path: Path,
     suffix: str,
@@ -228,6 +298,17 @@ def test_unsupported_files_return_structured_errors(
         DatasetAnalyzer().analyze(source)
 
     assert error.value.issues[0].code == "unsupported_file_type"
+
+
+def test_malformed_parquet_returns_structured_error(tmp_path: Path) -> None:
+    """A supported Parquet extension does not bypass content validation."""
+    source = tmp_path / "dataset.parquet"
+    source.write_text("data", encoding="utf-8")
+
+    with pytest.raises(MalformedDataError) as error:
+        DatasetAnalyzer().analyze(source)
+
+    assert error.value.issues[0].code == "malformed_parquet"
 
 
 @pytest.mark.parametrize(

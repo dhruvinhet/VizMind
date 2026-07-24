@@ -192,14 +192,10 @@ class RelationshipDiscoverer:
                             overlap_ratio=foreign_overlap,
                         )
                     )
-        nodes = (
-            self.discover(left_id, left_table, left_schema).nodes
-            + self.discover(right_id, right_table, right_schema).nodes
-        )
-        candidates = (
-            self.discover(left_id, left_table, left_schema).candidate_join_keys
-            + self.discover(right_id, right_table, right_schema).candidate_join_keys
-        )
+        left_graph = self.discover(left_id, left_table, left_schema)
+        right_graph = self.discover(right_id, right_table, right_schema)
+        nodes = left_graph.nodes + right_graph.nodes
+        candidates = left_graph.candidate_join_keys + right_graph.candidate_join_keys
         return RelationshipGraph(
             nodes=nodes,
             candidate_join_keys=candidates,
@@ -223,6 +219,8 @@ class RelationshipDiscoverer:
         table: ImmutableTable,
         schema: Schema,
     ) -> tuple[RelationshipEdge, ...]:
+        if len(schema.columns) > 100:
+            return ()
         edges: list[RelationshipEdge] = []
         unique_columns = tuple(column for column in schema.columns if column.unique)
         non_unique_columns = tuple(

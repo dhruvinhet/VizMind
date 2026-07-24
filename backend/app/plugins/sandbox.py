@@ -1,4 +1,4 @@
-"""Lightweight execution boundary for declared plugin operations."""
+"""Trusted-plugin API boundary; this module is not a security sandbox."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -21,7 +21,12 @@ class PluginSandboxContext:
 
 
 class PluginSandbox:
-    """Invoke only declared SDK methods and return immutable contributions."""
+    """Invoke declared methods of administrator-trusted in-process plugins.
+
+    This boundary constrains framework inputs, but cannot restrict filesystem,
+    process, environment, memory, or network access. Untrusted plugins require
+    an out-of-process worker/container boundary.
+    """
 
     def __init__(self, framework_version: str) -> None:
         self.framework_version = framework_version

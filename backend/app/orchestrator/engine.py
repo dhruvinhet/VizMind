@@ -37,7 +37,7 @@ class WorkflowEngine:
         explanation_engine: ExplanationEngine | None = None,
         rendering_engine: RenderingEngine | None = None,
         renderer_name: RendererName = RendererName.VEGA_LITE,
-        framework_version: str = "0.8.0",
+        framework_version: str = "1.0.0",
         clock: Clock | None = None,
         timer: Timer | None = None,
     ) -> None:

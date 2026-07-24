@@ -13,7 +13,7 @@ def normalize_scalar(value: object) -> ScalarValue:
     if value is None or isinstance(value, (str, bool, int, date, datetime, time)):
         return value
     if isinstance(value, float):
-        return value if isfinite(value) else str(value)
+        return value if isfinite(value) else None
     return str(value)
 
 

@@ -12,6 +12,6 @@ from app.core.bootstrap import create_application
 @pytest.fixture
 def client() -> Iterator[TestClient]:
     """Create a test client using the testing configuration profile."""
-    settings = Settings(environment=Environment.TESTING)
+    settings = Settings(environment=Environment.TESTING, _env_file=None)
     with TestClient(create_application(settings)) as test_client:
         yield test_client

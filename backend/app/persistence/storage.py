@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from threading import RLock
+from typing import cast
 
 from app.persistence.exceptions import StorageError
 
@@ -49,6 +50,10 @@ class Storage(ABC):
     @abstractmethod
     def close(self) -> None:
         """Release backend resources idempotently."""
+
+    @abstractmethod
+    def health_check(self) -> bool:
+        """Return whether the storage backend can serve requests."""
 
 
 class InMemoryStorage(Storage):
@@ -100,6 +105,9 @@ class InMemoryStorage(Storage):
         with self._lock:
             self._entries.clear()
 
+    def health_check(self) -> bool:
+        return True
+
 
 class SQLiteStorage(Storage):
     """Durable SQLite key-value storage using atomic SQL upserts."""
@@ -107,9 +115,14 @@ class SQLiteStorage(Storage):
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self._connection = sqlite3.connect(self.path, check_same_thread=False)
+        self._connection = sqlite3.connect(
+            self.path,
+            check_same_thread=False,
+            timeout=30.0,
+        )
         self._connection.execute("PRAGMA journal_mode = WAL")
         self._connection.execute("PRAGMA foreign_keys = ON")
+        self._connection.execute("PRAGMA busy_timeout = 30000")
         self._connection.execute(
             """
             CREATE TABLE IF NOT EXISTS persistence_records (
@@ -203,6 +216,19 @@ class SQLiteStorage(Storage):
             if not self._closed:
                 self._connection.close()
                 self._closed = True
+
+    def health_check(self) -> bool:
+        with self._lock:
+            if self._closed:
+                return False
+            try:
+                row = cast(
+                    tuple[int] | None,
+                    self._connection.execute("SELECT 1").fetchone(),
+                )
+            except sqlite3.Error:
+                return False
+        return row == (1,)
 
     def _ensure_open(self) -> None:
         if self._closed:

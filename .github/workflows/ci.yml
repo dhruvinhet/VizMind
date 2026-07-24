@@ -23,8 +23,9 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: python -m pip install --upgrade pip
-      - run: python -m pip install -e ".[dev]"
-      - run: ruff format --check backend research/reproducibility/run_benchmarks.py --exclude backend/app/rendering/adapter.py
+      - run: python -m pip install -e ".[dev]" pip-audit
+      - run: python -m pip_audit
+      - run: ruff format --check backend research/reproducibility/run_benchmarks.py
       - run: ruff check backend research/reproducibility/run_benchmarks.py
       - run: mypy
       - run: pytest backend/tests
@@ -47,6 +48,8 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+        working-directory: frontend
+      - run: npm audit --omit=dev --audit-level=high
         working-directory: frontend
       - run: npm run test:run
         working-directory: frontend
@@ -80,3 +83,25 @@ jobs:
       - run: docker compose -f docker/compose.production.yml config
       - run: docker build -f docker/backend.Dockerfile -t vizmind-backend:ci .
       - run: docker build -f docker/frontend.Dockerfile -t vizmind-frontend:ci .
+      - uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: vizmind-backend:ci
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+      - uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: vizmind-frontend:ci
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+      - uses: anchore/sbom-action@v0
+        with:
+          image: vizmind-backend:ci
+          artifact-name: vizmind-backend.spdx.json
+      - uses: anchore/sbom-action@v0
+        with:
+          image: vizmind-frontend:ci
+          artifact-name: vizmind-frontend.spdx.json

@@ -64,7 +64,7 @@ class ExplanationSections:
         summary = self._templates.render(
             TemplateKey.SUMMARY,
             task=intent.task,
-            chart=plan.recommended_chart.value,
+            chart=plan.visualization_id or plan.recommended_chart.value,
             validation_score=validation.overall_score,
         )
         winning_score = (
@@ -155,7 +155,10 @@ class ExplanationSections:
             steps,
             DecisionCategory.CHART,
             chart_reason,
-            [f"Recommended chart: {plan.recommended_chart.value}"],
+            [
+                "Recommended visualization: "
+                f"{plan.visualization_id or plan.recommended_chart.value}"
+            ],
             selected_state_id,
         )
 
@@ -208,6 +211,26 @@ class ExplanationSections:
         winning_path: tuple[SearchTraceEntry, ...],
         selected_entry: SearchTraceEntry | None,
     ) -> str:
+        recommendation = next(
+            (
+                item
+                for item in plan.recommendations
+                if item.visualization_id
+                == (plan.visualization_id or plan.recommended_chart.value)
+            ),
+            None,
+        )
+        if recommendation is not None and selected_entry is not None:
+            identity = (
+                f"'{recommendation.visualization_id}' "
+                f"({recommendation.display_name})"
+            )
+            return (
+                f"The visualization registry ranked {identity} "
+                f"first with score {recommendation.score:.2f} and confidence "
+                f"{recommendation.confidence:.2f}. Symbolic encoding score "
+                f"{selected_entry.heuristic_score:.2f}. {recommendation.reason}"
+            )
         if selected_entry is None:
             return self._templates.render(
                 TemplateKey.CHART_NO_TRACE,

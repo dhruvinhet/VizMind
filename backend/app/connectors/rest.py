@@ -1,6 +1,7 @@
 """Read-only REST JSON API connector."""
 
 from collections.abc import Callable
+from ipaddress import ip_address
 from urllib.parse import urlparse
 
 import httpx
@@ -15,17 +16,11 @@ from app.connectors.exceptions import (
     ConnectionFailure,
     LoadFailure,
 )
-from app.connectors.models import ConnectorMetadata, RestConnection
+from app.connectors.models import ConnectorMetadata, RestConnection, SourceType
 from app.data.dataset import Dataset
 
-_SECRET_HEADERS = {
-    "authorization",
-    "cookie",
-    "proxy-authorization",
-    "x-api-key",
-    "api-key",
-    "x-auth-token",
-}
+_SAFE_HEADER_VALUES = {"accept", "content-type", "user-agent"}
+_BLOCKED_HOSTNAMES = {"localhost", "localhost.localdomain", "metadata.google.internal"}
 
 
 class RestConnector(DataConnector[RestConnection]):
@@ -49,6 +44,10 @@ class RestConnector(DataConnector[RestConnection]):
                 "REST endpoint must use HTTP or HTTPS",
                 source_type=self.configuration.source_type,
             )
+        _validate_public_endpoint(
+            str(self.configuration.endpoint),
+            allow_private=self.configuration.allow_private_networks,
+        )
 
     def connect(self) -> None:
         self.validate()
@@ -56,7 +55,7 @@ class RestConnector(DataConnector[RestConnection]):
             self._client = self._client_factory(
                 timeout=self.configuration.timeout_seconds,
                 verify=self.configuration.verify_tls,
-                follow_redirects=True,
+                follow_redirects=False,
             )
             self._connected = True
         except Exception as error:
@@ -87,6 +86,22 @@ class RestConnector(DataConnector[RestConnection]):
                     source_type=self.configuration.source_type,
                 )
             response.raise_for_status()
+            if 300 <= response.status_code < 400:
+                raise ConnectionFailure(
+                    "REST redirects are disabled to prevent endpoint confusion",
+                    source_type=self.configuration.source_type,
+                )
+            if len(response.content) > self.configuration.max_response_bytes:
+                raise LoadFailure(
+                    "REST response exceeded the configured byte limit",
+                    source_type=self.configuration.source_type,
+                )
+            content_type = (self._content_type or "").partition(";")[0].lower()
+            if content_type not in {"application/json", "text/json"}:
+                raise LoadFailure(
+                    "REST API must return a JSON content type",
+                    source_type=self.configuration.source_type,
+                )
             payload: object = response.json()
             selected = self._select_records(payload)
             if not isinstance(selected, list) or not all(
@@ -97,10 +112,18 @@ class RestConnector(DataConnector[RestConnection]):
                     source_type=self.configuration.source_type,
                 )
             records = [dict(item) for item in selected]
+            if len(records) > self.configuration.max_records:
+                raise LoadFailure(
+                    "REST response exceeded the configured record limit",
+                    source_type=self.configuration.source_type,
+                )
             name = self._source_name()
             return build_canonical_dataset(
                 name,
                 table_from_records(records, source_type=self.configuration.source_type),
+                source_type=self.configuration.source_type,
+                created_at=self._created_at,
+                source_size=len(response.content),
             )
         except (AuthenticationFailure, LoadFailure):
             raise
@@ -125,11 +148,10 @@ class RestConnector(DataConnector[RestConnection]):
 
     def metadata(self) -> ConnectorMetadata:
         safe_headers = {
-            key: value
+            key: (value if key.lower() in _SAFE_HEADER_VALUES else "<redacted>")
             for key, value in sorted(
                 self.configuration.headers.items(), key=lambda item: item[0].lower()
             )
-            if key.lower() not in _SECRET_HEADERS
         }
         return ConnectorMetadata(
             source_type=self.configuration.source_type,
@@ -159,3 +181,23 @@ class RestConnector(DataConnector[RestConnection]):
     def _source_name(self) -> str:
         parsed = urlparse(str(self.configuration.endpoint))
         return parsed.path.rstrip("/").rsplit("/", maxsplit=1)[-1] or parsed.netloc
+
+
+def _validate_public_endpoint(url: str, *, allow_private: bool) -> None:
+    if allow_private:
+        return
+    host = (urlparse(url).hostname or "").rstrip(".").casefold()
+    if host in _BLOCKED_HOSTNAMES or host.endswith((".local", ".internal")):
+        raise ConnectionFailure(
+            "REST endpoint targets a private or local network",
+            source_type=SourceType.REST,
+        )
+    try:
+        address = ip_address(host)
+    except ValueError:
+        return
+    if not address.is_global:
+        raise ConnectionFailure(
+            "REST endpoint targets a private or local network",
+            source_type=SourceType.REST,
+        )

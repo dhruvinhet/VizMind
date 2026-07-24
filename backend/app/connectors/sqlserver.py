@@ -49,10 +49,12 @@ class SqlServerConnector(DatabaseConnector[SqlServerConnection]):
 
     def _select_statement(self) -> str:
         statement = super()._select_statement().split(" LIMIT ", maxsplit=1)[0]
-        if self.configuration.row_limit is None:
-            return statement
-        return statement.replace(
-            "SELECT *", f"SELECT TOP {self.configuration.row_limit} *", 1
+        statement = statement.rsplit(" ORDER BY 1", maxsplit=1)[0]
+        return (
+            statement.replace(
+                "SELECT *", f"SELECT TOP {self.configuration.row_limit} *", 1
+            )
+            + " ORDER BY 1"
         )
 
     def metadata(self) -> ConnectorMetadata:

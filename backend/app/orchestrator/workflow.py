@@ -1,7 +1,7 @@
 """Workflow identity helpers."""
 
-import hashlib
 from pathlib import Path
+from secrets import token_hex
 
 from app.rendering.adapter import RendererName
 
@@ -12,13 +12,6 @@ def create_workflow_id(
     renderer_name: RendererName,
     framework_version: str,
 ) -> str:
-    """Create a stable invocation ID without influencing domain outputs."""
-    material = "\x1f".join(
-        (
-            str(Path(dataset_path).resolve()).casefold(),
-            user_query.strip(),
-            renderer_name.value,
-            framework_version,
-        )
-    ).encode("utf-8")
-    return f"wf_{hashlib.sha256(material).hexdigest()[:24]}"
+    """Create an opaque unique execution identity for one workflow attempt."""
+    del dataset_path, user_query, renderer_name, framework_version
+    return f"wf_{token_hex(12)}"

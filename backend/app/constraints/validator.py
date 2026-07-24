@@ -2,9 +2,11 @@
 
 from types import MappingProxyType
 
+from app.constraints.dataset_validation import validate_plan_against_dataset
 from app.constraints.models import IssueSeverity, RuleResult, ValidationIssue
 from app.constraints.registry import RuleRegistry, build_rule_registry
 from app.constraints.report import ValidationMetadata, ValidationReport
+from app.data.dataset import Dataset
 from app.planning.plan import VisualizationPlan
 
 SEVERITY_PENALTIES = MappingProxyType(
@@ -23,9 +25,15 @@ class ConstraintValidator:
         """Initialize with an explicit registry or the complete default set."""
         self._registry = registry or build_rule_registry()
 
-    def validate(self, plan: VisualizationPlan) -> ValidationReport:
+    def validate(
+        self,
+        plan: VisualizationPlan,
+        dataset: Dataset | None = None,
+    ) -> ValidationReport:
         """Validate a plan without generating, repairing, or mutating it."""
-        raw_results = self._registry.execute(plan)
+        raw_results = list(self._registry.execute(plan))
+        if dataset is not None:
+            raw_results.append(validate_plan_against_dataset(plan, dataset))
         rule_results: list[RuleResult] = []
         all_issues: list[ValidationIssue] = []
 

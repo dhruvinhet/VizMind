@@ -24,14 +24,19 @@ class SemanticUnderstandingService:
         self._parser = parser
         self._logger = logger
 
-    async def parse(self, query: str) -> IntentTensor:
+    async def parse(
+        self,
+        query: str,
+        *,
+        allowed_fields: tuple[str, ...] | None = None,
+    ) -> IntentTensor:
         """Build a prompt, invoke the provider, and validate its response."""
         started_at = perf_counter()
         provider_name = self._provider.name.value
         self._logger.info("Semantic parse started provider=%s", provider_name)
 
         try:
-            prompt = build_semantic_prompt(query)
+            prompt = build_semantic_prompt(query, allowed_fields)
             raw_response = await self._provider.generate_structured_response(prompt)
             intent = self._parser.parse(raw_response, original_query=query)
         except IntentParsingError as error:

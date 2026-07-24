@@ -7,6 +7,22 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from app.rendering.adapter import RendererName
 
 NonEmptyString = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+Filename = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=255),
+]
+UserQuery = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=4_000),
+]
+EncodingName = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=64),
+]
+SheetName = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=255),
+]
 UploadIdentifier = Annotated[
     str,
     StringConstraints(pattern=r"^up_[a-f0-9]{24}$"),
@@ -26,7 +42,7 @@ class UploadRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    filename: NonEmptyString
+    filename: Filename
     content_type: str | None = None
 
 
@@ -36,10 +52,10 @@ class WorkflowRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     upload_id: UploadIdentifier
-    user_query: NonEmptyString
+    user_query: UserQuery
     renderer: RendererSelection = Field(default_factory=RendererSelection)
-    encoding: NonEmptyString = "utf-8"
-    sheet_name: str | None = None
+    encoding: EncodingName = "utf-8"
+    sheet_name: SheetName | None = None
 
 
 class QueryRequest(BaseModel):
@@ -48,7 +64,7 @@ class QueryRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     upload_id: UploadIdentifier
-    query: NonEmptyString
+    query: UserQuery
     renderer: RendererSelection = Field(default_factory=RendererSelection)
-    encoding: NonEmptyString = "utf-8"
-    sheet_name: str | None = None
+    encoding: EncodingName = "utf-8"
+    sheet_name: SheetName | None = None

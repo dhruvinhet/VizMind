@@ -182,20 +182,39 @@ class DuplicateEncodingRule(ValidationRule):
 
     def evaluate(self, plan: VisualizationPlan) -> RuleResult:
         """Reject duplicate field usage across populated encodings."""
-        channels_by_field: dict[str, list[str]] = defaultdict(list)
+        channels_by_field: dict[str, list[tuple[str, EncodingSpec]]] = defaultdict(list)
         for channel, encoding in _encodings(plan):
-            channels_by_field[encoding.field].append(channel)
+            channels_by_field[encoding.field].append((channel, encoding))
         issues = [
             self._issue(
                 IssueSeverity.ERROR,
                 f"Field '{field}' is assigned to multiple encoding channels",
-                channels,
+                [channel for channel, _ in assignments],
                 "Use each data field in only one encoding channel",
             )
-            for field, channels in sorted(channels_by_field.items())
-            if len(channels) > 1
+            for field, assignments in sorted(channels_by_field.items())
+            if len(assignments) > 1 and not _is_count_grouping(assignments)
         ]
         return self._result(*issues)
+
+
+def _is_count_grouping(assignments: list[tuple[str, EncodingSpec]]) -> bool:
+    """Allow one category to group rows while also supplying their count."""
+    measures = [
+        encoding
+        for _, encoding in assignments
+        if encoding.role is EncodingRole.MEASURE
+    ]
+    dimensions = [
+        encoding
+        for _, encoding in assignments
+        if encoding.role is EncodingRole.DIMENSION
+    ]
+    return (
+        len(measures) == 1
+        and bool(dimensions)
+        and measures[0].aggregation in {"count", "distinct_count"}
+    )
 
 
 class InvalidAggregationRule(ValidationRule):

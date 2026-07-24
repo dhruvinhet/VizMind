@@ -4,9 +4,20 @@ export type WorkflowStatus = 'pending' | 'running' | 'completed' | 'failed'
 export interface UploadData {
   upload_id: string
   filename: string
-  format: 'csv' | 'xlsx' | 'json'
+  format: 'csv' | 'xlsx' | 'json' | 'parquet'
   size_bytes: number
   checksum: string
+}
+
+export interface DatasetPreview {
+  filename: string
+  columns: string[]
+  rows: unknown[][]
+  inferredTypes: Record<string, string>
+  totalRows: number | null
+  truncated: boolean
+  warnings: string[]
+  sheets: string[]
 }
 
 export interface ColumnStatistics {
@@ -62,10 +73,21 @@ export interface IntentTensorPayload {
 
 export interface VisualizationPlanPayload {
   recommended_chart: string
+  visualization_id?: string
   confidence: number
   warnings: string[]
   planner_metadata: Record<string, unknown>
+  recommendations?: VisualizationRecommendationPayload[]
   [key: string]: unknown
+}
+
+export interface VisualizationRecommendationPayload {
+  visualization_id: string
+  display_name: string
+  confidence: number
+  score: number
+  reason: string
+  assumptions: string[]
 }
 
 export interface ValidationIssue {
@@ -116,6 +138,13 @@ export interface RendererOutputPayload {
   renderer: RendererName
   media_type: string
   specification: Record<string, unknown>
+  alternatives?: Array<{
+    visualization_id: string
+    display_name: string
+    confidence: number
+    reason: string
+    specification: Record<string, unknown>
+  }>
 }
 
 export interface ExecutionMetadataPayload {
@@ -154,10 +183,11 @@ export interface ArtifactData<T = Record<string, unknown>> {
 }
 
 export interface HealthData {
-  status: 'healthy'
+  status: 'healthy' | 'degraded'
   framework_version: string
   available_renderers: string[]
   registered_workflow_stages: string[]
+  dependencies: Record<string, boolean>
 }
 
 export interface VersionData {

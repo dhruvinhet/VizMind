@@ -9,6 +9,7 @@ from app.orchestrator.exceptions import PipelineExecutionError, WorkflowStageErr
 from app.orchestrator.models import (
     STAGE_ORDER,
     ExecutionMetadata,
+    InternalWorkflowEvent,
     StageCompleted,
     StageFailed,
     StageName,
@@ -67,7 +68,7 @@ class WorkflowPipeline:
                 "failed_stage": None,
             }
         )
-        events = context.events + (
+        events: tuple[InternalWorkflowEvent, ...] = context.events + (
             WorkflowStarted(
                 workflow_id=context.workflow_id,
                 occurred_at=started_at,
@@ -80,8 +81,16 @@ class WorkflowPipeline:
                 "events": events,
             }
         )
+        validation_blocked = False
 
         for stage in self._stages:
+            if stage.name is StageName.RENDERING and validation_blocked:
+                return self._blocked_context(
+                    current,
+                    metadata,
+                    events,
+                    timer_started,
+                )
             events += (
                 StageStarted(
                     workflow_id=current.workflow_id,
@@ -132,6 +141,9 @@ class WorkflowPipeline:
             current = next_context.model_copy(
                 update={"execution_metadata": metadata, "events": events}
             )
+            if stage.name is StageName.VALIDATION:
+                report = current.validation_report
+                validation_blocked = report is not None and not report.is_valid
 
         completed_at = self._clock()
         events += (
@@ -151,6 +163,53 @@ class WorkflowPipeline:
                 "status": WorkflowStatus.COMPLETED,
                 "execution_metadata": metadata,
                 "events": events,
+            }
+        )
+
+    def _blocked_context(
+        self,
+        current: WorkflowContext,
+        metadata: ExecutionMetadata,
+        events: tuple[InternalWorkflowEvent, ...],
+        timer_started: float,
+    ) -> WorkflowContext:
+        """Fail after diagnostic explanation without entering rendering."""
+        completed_at = self._clock()
+        error = WorkflowErrorInfo(
+            code="validation_blocked",
+            message="Constraint validation rejected the visualization plan",
+            stage=StageName.VALIDATION,
+            exception_type="ValidationBlockedError",
+            details=tuple(
+                issue.rule_id
+                for issue in (
+                    current.validation_report.errors
+                    if current.validation_report
+                    else []
+                )
+            ),
+        )
+        blocked_events = events + (
+            StageFailed(
+                workflow_id=current.workflow_id,
+                occurred_at=completed_at,
+                stage=StageName.VALIDATION,
+                error_code=error.code,
+            ),
+        )
+        failed_metadata = metadata.model_copy(
+            update={
+                "completed_at": completed_at,
+                "duration_ms": _duration_ms(self._timer() - timer_started),
+                "failed_stage": StageName.VALIDATION,
+            }
+        )
+        return current.model_copy(
+            update={
+                "status": WorkflowStatus.FAILED,
+                "execution_metadata": failed_metadata,
+                "errors": current.errors + (error,),
+                "events": blocked_events,
             }
         )
 

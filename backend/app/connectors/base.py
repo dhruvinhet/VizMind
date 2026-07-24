@@ -25,6 +25,8 @@ class DataConnector[ConfigurationT: ConnectionConfiguration](ABC):
     def __init__(self, configuration: ConfigurationT) -> None:
         self.configuration = configuration
         self._connected = False
+        self._created_at = datetime.now(UTC)
+        self._created_at = datetime.now(UTC)
 
     @abstractmethod
     def validate(self) -> None:
@@ -104,8 +106,16 @@ def table_from_rows(
     return ImmutableTable(columns=columns, rows=normalized)
 
 
-def build_canonical_dataset(name: str, table: ImmutableTable) -> Dataset:
-    """Run the frozen Sprint 7 inference pipeline over connector-neutral rows."""
+def build_canonical_dataset(
+    name: str,
+    table: ImmutableTable,
+    *,
+    source_type: SourceType,
+    created_at: datetime | None = None,
+    source_checksum: str | None = None,
+    source_size: int | None = None,
+) -> Dataset:
+    """Run canonical inference while preserving real connector provenance."""
     serialized = json.dumps(
         {
             "columns": list(table.columns),
@@ -115,7 +125,7 @@ def build_canonical_dataset(name: str, table: ImmutableTable) -> Dataset:
         separators=(",", ":"),
         sort_keys=True,
     ).encode("utf-8")
-    checksum = hashlib.sha256(serialized).hexdigest()
+    checksum = source_checksum or hashlib.sha256(serialized).hexdigest()
     inference = SchemaInferer().infer(table)
     profile = ProfileBuilder().build(table, inference)
     dataset_id = f"ds_{hashlib.sha256(f'{checksum}::1.0'.encode()).hexdigest()[:24]}"
@@ -125,7 +135,7 @@ def build_canonical_dataset(name: str, table: ImmutableTable) -> Dataset:
     return Dataset(
         dataset_id=dataset_id,
         name=name,
-        source_type="json",
+        source_type=source_type.value,
         row_count=table.row_count,
         column_count=table.column_count,
         columns=inference.schema.columns,
@@ -133,12 +143,12 @@ def build_canonical_dataset(name: str, table: ImmutableTable) -> Dataset:
         profile=profile,
         relationships=relationships,
         metadata=DatasetMetadata(
-            created_at=datetime.fromtimestamp(0, UTC),
-            loader="json",
-            format="json",
+            created_at=created_at or datetime.now(UTC),
+            loader=source_type.value,
+            format=source_type.value,
             checksum=checksum,
-            file_size=len(serialized),
-            encoding="utf-8",
+            file_size=source_size if source_size is not None else len(serialized),
+            encoding="utf-8" if source_type is SourceType.REST else None,
         ),
         raw_dataframe=table,
     )

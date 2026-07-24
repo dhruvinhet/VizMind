@@ -5,8 +5,9 @@ import type { WorkflowPayload } from '../types/workflow'
 
 describe('Zustand session stores', () => {
   beforeEach(() => {
-    useUiStore.setState({ sidebarOpen: false, loadingMessage: null, notifications: [] })
-    useWorkflowStore.setState({ upload: null, activeWorkflowId: null, history: [] })
+    localStorage.clear()
+    useUiStore.setState({ sidebarOpen: false, notifications: [] })
+    useWorkflowStore.setState({ upload: null, uploads: [], previews: {}, activeWorkflowId: null, history: [] })
   })
 
   it('tracks and dismisses notifications', () => {
@@ -22,5 +23,11 @@ describe('Zustand session stores', () => {
     useWorkflowStore.getState().recordWorkflow(workflow)
     expect(useWorkflowStore.getState().history).toHaveLength(1)
     expect(useWorkflowStore.getState().activeWorkflowId).toBe('wf-1')
+  })
+
+  it('persists safe upload metadata for refresh recovery', () => {
+    useWorkflowStore.getState().setUpload({ upload_id: 'up_123456789012345678901234', filename: 'sales.csv', format: 'csv', size_bytes: 12, checksum: 'abc' })
+    expect(localStorage.getItem('vizmind-workflow-session')).toContain('sales.csv')
+    expect(useWorkflowStore.getState().uploads).toHaveLength(1)
   })
 })

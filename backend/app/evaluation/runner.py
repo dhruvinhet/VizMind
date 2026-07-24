@@ -166,7 +166,7 @@ def _benchmark_id(scenario: BenchmarkScenario, iteration: int) -> str:
 def _workflow_fingerprint(context: WorkflowContext) -> str:
     payload = context.model_dump(
         mode="json",
-        exclude={"events", "execution_metadata", "dataset_path"},
+        exclude={"events", "execution_metadata", "dataset_path", "workflow_id"},
     )
     serialized = json.dumps(
         payload,

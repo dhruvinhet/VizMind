@@ -95,7 +95,9 @@ def test_sqlite_connector_loads_canonical_dataset_read_only(tmp_path: Path) -> N
     assert isinstance(first, Dataset)
     assert first == second
     assert first.raw_dataframe.columns == ("region", "amount")
-    assert first.raw_dataframe.rows[0] == ("EMEA", 120)
+    assert first.raw_dataframe.rows[0] == ("AMER", 110)
+    assert first.source_type == "sqlite"
+    assert first.metadata.loader == "sqlite"
     assert metadata.details["table_name"] == "sales"
     assert metadata.details["access_mode"] == "read_only"
     assert metadata.details["database_version"] == sqlite3.sqlite_version
@@ -146,7 +148,13 @@ def test_rest_connector_uses_mocked_get_and_filters_secret_metadata() -> None:
 
     assert isinstance(dataset, Dataset)
     assert dataset.raw_dataframe.rows == (("EMEA", 120),)
-    assert metadata.details["headers_used"] == {"X-Trace": "trace-1"}
+    assert metadata.details["headers_used"] == {
+        "Authorization": "<redacted>",
+        "X-Trace": "<redacted>",
+    }
+    assert dataset.source_type == "rest"
+    assert dataset.metadata.loader == "rest"
+    assert dataset.metadata.format == "rest"
     assert "secret" not in json.dumps(metadata.model_dump(mode="json"))
     assert metadata.details["status_code"] == 200
 

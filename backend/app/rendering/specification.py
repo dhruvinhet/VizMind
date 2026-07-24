@@ -5,6 +5,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, StringConstraints
 
+from app.visualizations.models import RendererConfiguration
+
 NonEmptyString = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
@@ -124,7 +126,10 @@ class RenderableVisualization(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     chart_type: RenderableChartType
+    visualization_id: NonEmptyString | None = None
+    renderer_configuration: RendererConfiguration | None = None
     encodings: dict[RenderChannel, RenderableEncoding]
+    available_encodings: tuple[RenderableEncoding, ...] = ()
     aggregations: list[RenderAggregation] = Field(default_factory=list)
     filters: list[RenderFilter] = Field(default_factory=list)
     sorting: list[RenderSort] = Field(default_factory=list)
@@ -140,4 +145,17 @@ class RendererOutput(BaseModel):
 
     renderer: NonEmptyString
     media_type: NonEmptyString
+    specification: dict[str, JsonValue]
+    alternatives: list["AlternativeRendererOutput"] = Field(default_factory=list)
+
+
+class AlternativeRendererOutput(BaseModel):
+    """Pre-rendered valid alternative for instant client-side switching."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    visualization_id: NonEmptyString
+    display_name: NonEmptyString
+    confidence: float = Field(ge=0.0, le=1.0)
+    reason: NonEmptyString
     specification: dict[str, JsonValue]

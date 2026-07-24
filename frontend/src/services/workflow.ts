@@ -21,10 +21,22 @@ export async function getVersion(): Promise<VersionData> {
   return unwrapEnvelope(data)
 }
 
-export async function uploadDataset(file: File): Promise<UploadData> {
+export interface UploadOptions {
+  signal?: AbortSignal
+  onProgress?: (percent: number) => void
+}
+
+export async function uploadDataset(file: File, options: UploadOptions = {}): Promise<UploadData> {
   const form = new FormData()
   form.append('file', file)
-  const { data } = await apiClient.post<ApiEnvelope<UploadData>>('/upload', form)
+  const { data } = await apiClient.post<ApiEnvelope<UploadData>>('/upload', form, {
+    signal: options.signal,
+    onUploadProgress: (event) => {
+      if (event.total && options.onProgress) {
+        options.onProgress(Math.min(100, Math.round((event.loaded / event.total) * 100)))
+      }
+    },
+  })
   return unwrapEnvelope(data)
 }
 
@@ -34,27 +46,36 @@ export interface ExecuteWorkflowInput {
   renderer?: 'vega_lite'
   encoding?: string
   sheetName?: string | null
+  signal?: AbortSignal
 }
 
 export async function executeWorkflow(input: ExecuteWorkflowInput): Promise<WorkflowData> {
-  const { data } = await apiClient.post<ApiEnvelope<WorkflowData>>('/workflow', {
-    upload_id: input.uploadId,
-    user_query: input.query,
-    renderer: { renderer: input.renderer ?? 'vega_lite' },
-    encoding: input.encoding ?? 'utf-8',
-    sheet_name: input.sheetName ?? null,
-  })
+  const { data } = await apiClient.post<ApiEnvelope<WorkflowData>>(
+    '/workflow',
+    {
+      upload_id: input.uploadId,
+      user_query: input.query,
+      renderer: { renderer: input.renderer ?? 'vega_lite' },
+      encoding: input.encoding ?? 'utf-8',
+      sheet_name: input.sheetName ?? null,
+    },
+    { signal: input.signal },
+  )
   return unwrapEnvelope(data)
 }
 
 export async function executeQuery(input: ExecuteWorkflowInput): Promise<WorkflowData> {
-  const { data } = await apiClient.post<ApiEnvelope<WorkflowData>>('/query', {
-    upload_id: input.uploadId,
-    query: input.query,
-    renderer: { renderer: input.renderer ?? 'vega_lite' },
-    encoding: input.encoding ?? 'utf-8',
-    sheet_name: input.sheetName ?? null,
-  })
+  const { data } = await apiClient.post<ApiEnvelope<WorkflowData>>(
+    '/query',
+    {
+      upload_id: input.uploadId,
+      query: input.query,
+      renderer: { renderer: input.renderer ?? 'vega_lite' },
+      encoding: input.encoding ?? 'utf-8',
+      sheet_name: input.sheetName ?? null,
+    },
+    { signal: input.signal },
+  )
   return unwrapEnvelope(data)
 }
 

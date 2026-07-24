@@ -40,7 +40,8 @@ async def upload_dataset(
             "Uploaded file metadata is invalid",
             field="file",
         ) from error
-    asset = dependencies.uploads.save(upload_request, await file.read())
+    dependencies.cleanup()
+    asset = await dependencies.uploads.save_upload(upload_request, file)
     return success_response(
         UploadData(
             upload_id=asset.upload_id,

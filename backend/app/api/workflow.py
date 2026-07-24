@@ -150,14 +150,16 @@ def _execute(
     request: Request,
     dependencies: ApiDependencies,
 ) -> ApiResponse[WorkflowData]:
+    dependencies.cleanup()
     asset = dependencies.uploads.get(upload_id)
     engine = dependencies.engine_for(renderer_name)
-    context = engine.execute(
-        asset.path,
-        user_query,
-        encoding=encoding,
-        sheet_name=sheet_name,
-    )
+    with dependencies.workflow_admission.slot():
+        context = engine.execute(
+            asset.path,
+            user_query,
+            encoding=encoding,
+            sheet_name=sheet_name,
+        )
     dependencies.workflows.put(context)
     if context.status is WorkflowStatus.FAILED:
         _raise_workflow_failure(context)
@@ -168,13 +170,36 @@ def _execute(
 
 
 def _raise_workflow_failure(context: WorkflowContext) -> None:
+    if not context.errors:
+        raise WorkflowExecutionApiError(
+            "workflow_failed",
+            "The workflow could not complete",
+            status_code=500,
+            workflow_id=context.workflow_id,
+        )
     error = context.errors[0]
+    status_code = _workflow_error_status(error.stage, error.exception_type)
+    message = f"The {error.stage.value} stage could not complete"
+    if error.exception_type == "FieldResolutionError" and error.details:
+        message = "Unknown dataset field(s): " + ", ".join(error.details)
     raise WorkflowExecutionApiError(
         error.code,
-        f"The {error.stage.value} stage could not complete",
-        client_error=error.stage is StageName.DATASET,
+        message,
+        status_code=status_code,
         workflow_id=context.workflow_id,
     )
+
+
+def _workflow_error_status(stage: StageName, exception_type: str) -> int:
+    if stage in {StageName.DATASET, StageName.VALIDATION}:
+        return 422
+    if stage is StageName.SEMANTIC:
+        if exception_type in {"FieldResolutionError", "IntentParsingError"}:
+            return 422
+        if exception_type == "ProviderConfigurationError":
+            return 503
+        return 502
+    return 500
 
 
 def _artifact_missing(name: str) -> ResourceNotFoundError:

@@ -74,6 +74,17 @@ class SymbolicRuleSet:
             return None
         return candidates.index(chart)
 
+    def is_explicit_preference(
+        self,
+        chart: ChartType,
+        chart_preferences: list[str] | None,
+    ) -> bool:
+        """Return whether the user/provider explicitly requested this chart."""
+        return any(
+            self._parse_chart_name(preference) is chart
+            for preference in chart_preferences or []
+        )
+
     @staticmethod
     def _parse_chart_name(value: str) -> ChartType | None:
         normalized = value.strip().lower().replace("-", "_").replace(" ", "_")

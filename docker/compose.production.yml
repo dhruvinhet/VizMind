@@ -16,11 +16,13 @@ services:
       VIZMIND_NVIDIA_MODEL: ${VIZMIND_NVIDIA_MODEL:-meta/llama-3.1-8b-instruct}
       VIZMIND_OLLAMA_BASE_URL: ${VIZMIND_OLLAMA_BASE_URL:-http://host.docker.internal:11434}
       VIZMIND_OLLAMA_MODEL: ${VIZMIND_OLLAMA_MODEL:-llama3.1:8b}
+      VIZMIND_DATA_DIRECTORY: /var/lib/vizmind
+      VIZMIND_MAX_UPLOAD_BYTES: ${VIZMIND_MAX_UPLOAD_BYTES:-26214400}
     expose: ["8000"]
     extra_hosts:
       - host.docker.internal:host-gateway
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v2/health')"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v2/ready')"]
       interval: 10s
       timeout: 3s
       retries: 5
@@ -28,6 +30,8 @@ services:
     restart: unless-stopped
     read_only: true
     tmpfs: [/tmp]
+    volumes:
+      - vizmind-data:/var/lib/vizmind
     security_opt: [no-new-privileges:true]
     networks: [vizmind]
 
@@ -59,3 +63,6 @@ services:
 networks:
   vizmind:
     driver: bridge
+
+volumes:
+  vizmind-data:

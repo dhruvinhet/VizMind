@@ -3,6 +3,7 @@
 ## Architecture
 
 - [System architecture](architecture/system.md)
+- [Visualization platform](architecture/visualization-platform.md)
 - [Backend modules](architecture/backend.md)
 - [Frontend architecture](architecture/frontend.md)
 

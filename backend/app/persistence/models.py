@@ -50,7 +50,7 @@ class PersistedUpload(BaseModel):
 
     upload_id: NonEmptyString
     filename: NonEmptyString
-    format: Literal["csv", "xlsx", "json"]
+    format: Literal["csv", "xlsx", "json", "parquet"]
     size_bytes: int = Field(ge=0)
     checksum: NonEmptyString
     temporary_path: Path

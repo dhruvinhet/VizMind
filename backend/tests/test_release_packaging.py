@@ -17,6 +17,8 @@ def test_required_release_assets_exist() -> None:
     required = (
         ".github/workflows/ci.yml",
         ".github/workflows/release.yml",
+        ".github/workflows/security.yml",
+        ".github/dependabot.yml",
         "CHANGELOG.md",
         "CONTRIBUTING.md",
         "CODE_OF_CONDUCT.md",
@@ -62,10 +64,13 @@ def test_production_compose_and_health_check() -> None:
         (ROOT / "docker/compose.production.yml").read_text(encoding="utf-8")
     )
     assert set(compose["services"]) == {"backend", "frontend"}
-    assert "/api/v2/health" in " ".join(
+    assert "/api/v2/ready" in " ".join(
         compose["services"]["backend"]["healthcheck"]["test"]
     )
     assert compose["services"]["backend"]["read_only"] is True
+    assert compose["services"]["backend"]["volumes"] == [
+        "vizmind-data:/var/lib/vizmind"
+    ]
     assert compose["services"]["frontend"]["read_only"] is True
 
 

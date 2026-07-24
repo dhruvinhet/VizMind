@@ -88,8 +88,7 @@ class VegaLiteAdapter(RendererAdapter):
                     RendererIssue(
                         code="missing_encoding",
                         message=(
-                            f"Chart '{chart.value}' requires "
-                            f"'{channel.value}' encoding"
+                            f"Chart '{chart.value}' requires '{channel.value}' encoding"
                         ),
                         affected_fields=[f"encodings.{channel.value}"],
                     )
@@ -145,8 +144,7 @@ class VegaLiteAdapter(RendererAdapter):
                     RendererIssue(
                         code="missing_stack_group",
                         message=(
-                            "Stacked bar requires a color or facet grouping "
-                            "dimension"
+                            "Stacked bar requires a color or facet grouping dimension"
                         ),
                         affected_fields=["encodings.color", "encodings.facet"],
                     )
@@ -252,6 +250,12 @@ class VegaLiteAdapter(RendererAdapter):
         self,
         visualization: RenderableVisualization,
     ) -> dict[str, Any]:
+        if (
+            visualization.visualization_id
+            and visualization.renderer_configuration is not None
+            and visualization.visualization_id != visualization.chart_type.value
+        ):
+            return self._plugin_specification(visualization)
         chart = visualization.chart_type
         specification: dict[str, Any] = {
             "$schema": VEGA_LITE_SCHEMA,
@@ -278,6 +282,237 @@ class VegaLiteAdapter(RendererAdapter):
             specification["transform"] = transforms
         self._apply_sorting(specification["encoding"], visualization)
         return specification
+
+    def _plugin_specification(
+        self,
+        visualization: RenderableVisualization,
+    ) -> dict[str, Any]:
+        """Build Vega-Lite from plugin-declared geometry and strategy metadata."""
+        configuration = visualization.renderer_configuration
+        assert configuration is not None
+        strategy = str(configuration.options.get("strategy", "standard"))
+        category = str(configuration.options.get("category", "general"))
+        dimensions, measures = self._available_fields(visualization)
+        mark = configuration.mark
+        mark_spec: Any = {"type": mark} if isinstance(mark, str) else mark
+        specification: dict[str, Any] = {
+            "$schema": VEGA_LITE_SCHEMA,
+            "description": visualization.description or "VizMind visualization",
+            "data": {"name": "source"},
+            "mark": mark_spec,
+            "encoding": self._plugin_encoding(dimensions, measures, category),
+        }
+        if visualization.title:
+            specification["title"] = visualization.title
+        if strategy == "histogram" and measures:
+            specification["encoding"] = {
+                "x": {"field": measures[0].field, "type": "quantitative", "bin": True},
+                "y": {"aggregate": "count", "type": "quantitative"},
+            }
+        elif strategy == "arc" and dimensions and measures:
+            specification["encoding"] = {
+                "theta": self._vega_encoding(measures[0]),
+                "color": self._vega_encoding(dimensions[0]),
+                "tooltip": [
+                    self._vega_encoding(dimensions[0]),
+                    self._vega_encoding(measures[0]),
+                ],
+            }
+        elif strategy == "normalized_stack" and dimensions and measures:
+            specification["encoding"] = self._plugin_encoding(
+                dimensions, measures, category
+            )
+            specification["encoding"]["y"]["stack"] = "normalize"
+        elif strategy == "density" and measures:
+            groupby = [dimensions[0].field] if dimensions else []
+            specification["transform"] = [
+                {"density": measures[0].field, "groupby": groupby}
+            ]
+            specification["encoding"] = {
+                "x": {"field": "value", "type": "quantitative"},
+                "y": {"field": "density", "type": "quantitative"},
+            }
+            if dimensions:
+                specification["encoding"]["color"] = self._vega_encoding(dimensions[0])
+        elif strategy == "ecdf" and measures:
+            field = measures[0].field
+            specification["transform"] = [
+                {
+                    "window": [{"op": "row_number", "as": "rank"}],
+                    "sort": [{"field": field}],
+                },
+                {"joinaggregate": [{"op": "count", "as": "count"}]},
+                {"calculate": "datum.rank / datum.count", "as": "ecdf"},
+            ]
+            specification["encoding"] = {
+                "x": {"field": field, "type": "quantitative"},
+                "y": {"field": "ecdf", "type": "quantitative"},
+            }
+        elif strategy == "regression" and len(measures) >= 2:
+            x_field, y_field = measures[0].field, measures[1].field
+            specification.pop("mark", None)
+            specification.pop("encoding", None)
+            specification["layer"] = [
+                {
+                    "mark": {"type": "point", "opacity": 0.55},
+                    "encoding": {
+                        "x": {"field": x_field, "type": "quantitative"},
+                        "y": {"field": y_field, "type": "quantitative"},
+                    },
+                },
+                {
+                    "transform": [{"regression": y_field, "on": x_field}],
+                    "mark": {"type": "line", "color": "#7c3aed"},
+                    "encoding": {
+                        "x": {"field": x_field, "type": "quantitative"},
+                        "y": {"field": y_field, "type": "quantitative"},
+                    },
+                },
+            ]
+        elif strategy == "lollipop" and dimensions and measures:
+            encoding = self._plugin_encoding(dimensions, measures, category)
+            specification.pop("mark", None)
+            specification.pop("encoding", None)
+            specification["layer"] = [
+                {"mark": {"type": "rule", "strokeWidth": 2}, "encoding": encoding},
+                {
+                    "mark": {"type": "point", "filled": True, "size": 70},
+                    "encoding": encoding,
+                },
+            ]
+        elif strategy == "waterfall" and dimensions and measures:
+            field = measures[0].field
+            specification["transform"] = [
+                {"window": [{"op": "sum", "field": field, "as": "end"}]},
+                {"calculate": f"datum.end - datum[{json.dumps(field)}]", "as": "start"},
+            ]
+            specification["encoding"] = {
+                "x": self._vega_encoding(dimensions[0]),
+                "y": {"field": "start", "type": "quantitative"},
+                "y2": {"field": "end"},
+                "color": {
+                    "condition": {
+                        "test": f"datum[{json.dumps(field)}] < 0",
+                        "value": "#dc2626",
+                    },
+                    "value": "#16a34a",
+                },
+            }
+        elif strategy == "calendar" and dimensions and measures:
+            field = dimensions[0].field
+            specification["transform"] = [
+                {"timeUnit": "yearmonthdate", "field": field, "as": "day"},
+                {"timeUnit": "day", "field": field, "as": "weekday"},
+                {"timeUnit": "week", "field": field, "as": "week"},
+            ]
+            specification["encoding"] = {
+                "x": {"field": "week", "type": "ordinal"},
+                "y": {"field": "weekday", "type": "ordinal"},
+                "color": self._vega_encoding(measures[0]),
+                "tooltip": [
+                    {"field": "day", "type": "temporal"},
+                    self._vega_encoding(measures[0]),
+                ],
+            }
+        elif strategy == "matrix" and len(dimensions) >= 2 and measures:
+            specification["encoding"] = {
+                "x": self._vega_encoding(dimensions[0]),
+                "y": self._vega_encoding(dimensions[1]),
+                "color": self._vega_encoding(measures[0]),
+                "tooltip": [
+                    self._vega_encoding(item) for item in (*dimensions[:2], measures[0])
+                ],
+            }
+        transforms = [
+            self._filter_transform(filter_spec) for filter_spec in visualization.filters
+        ]
+        if transforms:
+            specification.setdefault("transform", []).extend(transforms)
+        result_encoding = specification.get("encoding")
+        if isinstance(result_encoding, dict):
+            self._apply_sorting(result_encoding, visualization)
+        return specification
+
+    @staticmethod
+    def _available_fields(
+        visualization: RenderableVisualization,
+    ) -> tuple[tuple[RenderableEncoding, ...], tuple[RenderableEncoding, ...]]:
+        fields = visualization.available_encodings or tuple(
+            visualization.encodings.values()
+        )
+        dimensions = tuple(
+            field for field in fields if field.role is RenderableEncodingRole.DIMENSION
+        )
+        measures = tuple(
+            field for field in fields if field.role is RenderableEncodingRole.MEASURE
+        )
+        return dimensions, measures
+
+    def _plugin_encoding(
+        self,
+        dimensions: tuple[RenderableEncoding, ...],
+        measures: tuple[RenderableEncoding, ...],
+        category: str,
+    ) -> dict[str, Any]:
+        if category == "geographic":
+            by_name = {
+                item.field.casefold().replace(" ", "_"): item
+                for item in (*dimensions, *measures)
+            }
+            latitude = next(
+                (by_name[key] for key in ("latitude", "lat") if key in by_name), None
+            )
+            longitude = next(
+                (by_name[key] for key in ("longitude", "lon", "lng") if key in by_name),
+                None,
+            )
+            if latitude is not None and longitude is not None:
+                result: dict[str, Any] = {
+                    "longitude": {"field": longitude.field, "type": "quantitative"},
+                    "latitude": {"field": latitude.field, "type": "quantitative"},
+                }
+                remaining = [
+                    item for item in measures if item not in {latitude, longitude}
+                ]
+                if remaining:
+                    result["size"] = self._vega_encoding(remaining[0])
+                return result
+        if dimensions and measures:
+            result = {
+                "x": self._vega_encoding(dimensions[0]),
+                "y": self._vega_encoding(measures[0]),
+            }
+            if len(dimensions) > 1:
+                result["color"] = self._vega_encoding(dimensions[1])
+            if len(measures) > 1:
+                result["size"] = self._vega_encoding(measures[1])
+            return result
+        if len(measures) >= 2:
+            return {
+                "x": self._vega_encoding(measures[0]),
+                "y": self._vega_encoding(measures[1]),
+                **(
+                    {"size": self._vega_encoding(measures[2])}
+                    if len(measures) > 2
+                    else {}
+                ),
+            }
+        if measures:
+            return {
+                "x": self._vega_encoding(measures[0]),
+                "y": {"aggregate": "count", "type": "quantitative"},
+            }
+        if dimensions:
+            return {
+                "x": self._vega_encoding(dimensions[0]),
+                "y": {"aggregate": "count", "type": "quantitative"},
+                **(
+                    {"color": self._vega_encoding(dimensions[1])}
+                    if len(dimensions) > 1
+                    else {}
+                ),
+            }
+        return {}
 
     def _standard_encoding(
         self,

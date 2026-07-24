@@ -115,17 +115,18 @@ class ProfileBuilder:
     ) -> Profile:
         """Create aggregate statistics and a weighted quality score."""
         schema = inference.schema
-        missing = tuple(
-            MissingValueSummary(
-                column=name,
-                count=sum(_is_missing(value) for value in table.column_values(name)),
-                ratio=(
-                    sum(_is_missing(value) for value in table.column_values(name))
-                    / table.row_count
-                ),
+        missing_items: list[MissingValueSummary] = []
+        for name in table.columns:
+            values = table.column_values(name)
+            count = sum(_is_missing(value) for value in values)
+            missing_items.append(
+                MissingValueSummary(
+                    column=name,
+                    count=count,
+                    ratio=count / table.row_count,
+                )
             )
-            for name in table.columns
-        )
+        missing = tuple(missing_items)
         duplicate_count = table.row_count - len(set(table.rows))
         total_cells = table.row_count * table.column_count
         missing_cells = sum(summary.count for summary in missing)

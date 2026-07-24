@@ -46,6 +46,27 @@ class ResourceNotFoundError(ApiTransportError):
         super().__init__(404, code, message)
 
 
+class PayloadTooLargeError(ApiTransportError):
+    """Request body exceeds a configured resource budget."""
+
+    def __init__(self, code: str, message: str, *, field: str | None = None) -> None:
+        super().__init__(413, code, message, field=field)
+
+
+class UnsupportedMediaTypeError(ApiTransportError):
+    """Uploaded content does not match a supported media type or signature."""
+
+    def __init__(self, code: str, message: str, *, field: str | None = None) -> None:
+        super().__init__(415, code, message, field=field)
+
+
+class TooManyRequestsError(ApiTransportError):
+    """Expensive work was rejected by bounded admission control."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(429, code, message)
+
+
 class WorkflowExecutionApiError(ApiTransportError):
     """Safe representation of an unsuccessful workflow context."""
 
@@ -54,11 +75,11 @@ class WorkflowExecutionApiError(ApiTransportError):
         code: str,
         message: str,
         *,
-        client_error: bool,
+        status_code: int,
         workflow_id: str,
     ) -> None:
         super().__init__(
-            400 if client_error else 500,
+            status_code,
             code,
             message,
             workflow_id=workflow_id,

@@ -235,21 +235,27 @@ class ActionGenerator:
             y_encodings = tuple(
                 encoding
                 for encoding in self._field_encodings(state.intent)
-                if state.x_encoding is None or encoding.field != state.x_encoding.field
+                if state.x_encoding is None
+                or encoding.field != state.x_encoding.field
+                or (
+                    encoding.role is EncodingRole.MEASURE
+                    and encoding.aggregation in {"count", "distinct_count"}
+                    and state.x_encoding.role is EncodingRole.DIMENSION
+                )
             )
             actions = tuple(
                 AssignYAxisAction(encoding) for encoding in (*y_encodings, None)
             )
         elif decision is PlanningDecision.COLOR:
-            assigned_fields = {
+            assigned_dimension_fields = {
                 encoding.field
                 for encoding in (state.x_encoding, state.y_encoding)
-                if encoding is not None
+                if encoding is not None and encoding.role is EncodingRole.DIMENSION
             }
             color_encodings = tuple(
                 EncodingSpec(field=field, role=EncodingRole.DIMENSION)
                 for field in self._unique_sorted(state.intent.dimensions)
-                if field not in assigned_fields
+                if field not in assigned_dimension_fields
             )
             actions = tuple(
                 AssignColorAction(encoding) for encoding in (*color_encodings, None)

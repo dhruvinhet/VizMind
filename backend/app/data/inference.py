@@ -18,6 +18,11 @@ from app.data.statistics import (
 from app.data.types import ScalarValue, json_scalar, scalar_key
 
 INTEGER_PATTERN = re.compile(r"^[+-]?\d+$")
+UUID_PATTERN = re.compile(
+    r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-"
+    r"[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+)
+CURRENCY_PATTERN = re.compile(r"^[\$€£¥₹]\s*")
 
 
 @dataclass(frozen=True, slots=True)
@@ -146,12 +151,12 @@ def _physical_type(value: ScalarValue) -> PhysicalType:
         return PhysicalType.UNKNOWN
     stripped = value.strip()
     lowered = stripped.lower()
-    if lowered in {"true", "false"}:
+    if lowered in {"true", "false", "yes", "no", "y", "n"}:
         return PhysicalType.BOOLEAN
     if INTEGER_PATTERN.fullmatch(stripped):
         return PhysicalType.INTEGER
     try:
-        numeric = float(stripped)
+        numeric = _parse_number(stripped)
         if isfinite(numeric):
             return PhysicalType.FLOAT
     except ValueError:
@@ -163,7 +168,7 @@ def _physical_type(value: ScalarValue) -> PhysicalType:
         except ValueError:
             pass
     try:
-        date.fromisoformat(stripped)
+        _parse_date(stripped)
         return PhysicalType.DATE
     except ValueError:
         pass
@@ -221,9 +226,7 @@ def _semantic_type(
         return SemanticType.IDENTIFIER
     if physical_type in {PhysicalType.INTEGER, PhysicalType.FLOAT}:
         return SemanticType.NUMERIC
-    if physical_type is PhysicalType.STRING and (
-        cardinality <= 50 or cardinality / max(non_null_count, 1) <= 0.5
-    ):
+    if physical_type is PhysicalType.STRING:
         return SemanticType.CATEGORICAL
     return SemanticType.UNKNOWN
 
@@ -257,14 +260,14 @@ def _to_number(value: ScalarValue) -> float:
     if isinstance(value, bool) or value is None:
         raise ValueError("boolean and null values are not numeric")
     if isinstance(value, (str, int, float)):
-        return float(value)
+        return _parse_number(str(value))
     raise ValueError("temporal values are not numeric")
 
 
 def _to_boolean(value: ScalarValue) -> bool:
     if isinstance(value, bool):
         return value
-    return str(value).strip().lower() == "true"
+    return str(value).strip().lower() in {"true", "yes", "y", "1"}
 
 
 def _to_temporal(
@@ -277,7 +280,7 @@ def _to_temporal(
     if physical_type is PhysicalType.DATETIME:
         return datetime.fromisoformat(text)
     if physical_type is PhysicalType.DATE:
-        return date.fromisoformat(text)
+        return _parse_date(text)
     return time.fromisoformat(text)
 
 
@@ -319,5 +322,56 @@ def _looks_like_identifier(
         or normalized.endswith("_id")
         or normalized == "key"
         or normalized.endswith("_key")
+        or normalized.endswith(("_code", "_number", "_sku", "_uuid"))
+        or all(
+            isinstance(value, str) and UUID_PATTERN.fullmatch(value.strip())
+            for value in values
+            if value is not None and str(value).strip()
+        )
         or _is_sequential_index(values)
     )
+
+
+def _parse_number(value: str) -> float:
+    normalized = value.strip().replace("\u00a0", "")
+    negative = normalized.startswith("(") and normalized.endswith(")")
+    if negative:
+        normalized = normalized[1:-1].strip()
+    percent = normalized.endswith("%")
+    if percent:
+        normalized = normalized[:-1].strip()
+    normalized = CURRENCY_PATTERN.sub("", normalized).replace(",", "")
+    number = float(normalized)
+    if not isfinite(number):
+        raise ValueError("numeric value must be finite")
+    if negative:
+        number = -number
+    return number / 100 if percent else number
+
+
+def _parse_date(value: str) -> date:
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        pass
+    formats = (
+        "%Y/%m/%d",
+        "%d-%b-%Y",
+        "%d %b %Y",
+        "%b %d, %Y",
+        "%B %d, %Y",
+    )
+    for format_string in formats:
+        try:
+            return datetime.strptime(value, format_string).date()
+        except ValueError:
+            continue
+    numeric = re.fullmatch(r"(\d{1,2})/(\d{1,2})/(\d{4})", value)
+    if numeric is not None:
+        first, second, year = (int(item) for item in numeric.groups())
+        if first > 12 >= second:
+            return date(year, second, first)
+        if second > 12 >= first:
+            return date(year, first, second)
+        raise ValueError("ambiguous numeric date")
+    raise ValueError("unsupported date format")

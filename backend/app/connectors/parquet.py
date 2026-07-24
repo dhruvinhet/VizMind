@@ -1,6 +1,8 @@
 """Parquet connector backed by PyArrow's read-only file API."""
 
 import hashlib
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from app.connectors.base import (
@@ -63,12 +65,29 @@ class ParquetConnector(DataConnector[ParquetConnection]):
                 source_type=self.configuration.source_type,
             )
         try:
-            table = self._parquet_file.read(columns=self.configuration.columns)
-            records = [dict(record) for record in table.to_pylist()]
+            records: list[dict[str, object]] = []
+            for batch in self._parquet_file.iter_batches(
+                batch_size=min(10_000, self.configuration.row_limit),
+                columns=self.configuration.columns,
+            ):
+                remaining = self.configuration.row_limit - len(records)
+                records.extend(
+                    dict(record) for record in batch.slice(0, remaining).to_pylist()
+                )
+                if len(records) >= self.configuration.row_limit:
+                    break
             normalized = table_from_records(
                 records, source_type=self.configuration.source_type
             )
-            return build_canonical_dataset(self.configuration.path.stem, normalized)
+            source_stat = self.configuration.path.stat()
+            return build_canonical_dataset(
+                self.configuration.path.stem,
+                normalized,
+                source_type=self.configuration.source_type,
+                created_at=datetime.fromtimestamp(source_stat.st_mtime, UTC),
+                source_checksum=_file_checksum(self.configuration.path),
+                source_size=source_stat.st_size,
+            )
         except LoadFailure:
             raise
         except Exception as error:
@@ -85,7 +104,7 @@ class ParquetConnector(DataConnector[ParquetConnection]):
     def metadata(self) -> ConnectorMetadata:
         checksum = None
         if self.configuration.path.is_file():
-            checksum = hashlib.sha256(self.configuration.path.read_bytes()).hexdigest()
+            checksum = _file_checksum(self.configuration.path)
         return ConnectorMetadata(
             source_type=self.configuration.source_type,
             connected=self._connected,
@@ -100,3 +119,11 @@ class ParquetConnector(DataConnector[ParquetConnection]):
                 else None,
             },
         )
+
+
+def _file_checksum(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()

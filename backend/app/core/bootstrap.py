@@ -44,15 +44,26 @@ def create_application(settings: Settings | None = None) -> FastAPI:
         title=resolved_settings.service_name,
         version=resolved_settings.version,
         lifespan=lifespan,
+        docs_url=(
+            None if resolved_settings.environment.value == "production" else "/docs"
+        ),
+        redoc_url=(
+            None if resolved_settings.environment.value == "production" else "/redoc"
+        ),
+        openapi_url=(
+            None
+            if resolved_settings.environment.value == "production"
+            else "/openapi.json"
+        ),
     )
     application.state.container = container
     application.state.api_dependencies = api_dependencies
     application.add_middleware(
         CORSMiddleware,
         allow_origins=resolved_settings.cors_origins,
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_credentials=False,
+        allow_methods=["GET", "POST"],
+        allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
     )
     application.add_middleware(ApiTransportMiddleware)
     register_api_exception_handlers(application)

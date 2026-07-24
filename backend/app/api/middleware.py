@@ -62,6 +62,14 @@ class ApiTransportMiddleware(BaseHTTPMiddleware):
         duration_ms = round(max(0.0, (perf_counter() - started) * 1000), 3)
         response.headers["X-Request-ID"] = request_id
         response.headers["X-Execution-Time-Ms"] = f"{duration_ms:.3f}"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["Permissions-Policy"] = (
+            "camera=(), microphone=(), geolocation=()"
+        )
+        if request.url.path.startswith("/api/"):
+            response.headers["Cache-Control"] = "no-store"
         self._logger.info(
             "API request completed request_id=%s method=%s path=%s status=%s "
             "duration_ms=%.3f",

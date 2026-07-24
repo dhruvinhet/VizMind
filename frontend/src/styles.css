@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 :root {
   color: #0f172a;
@@ -15,6 +16,21 @@ button, a, input, textarea, select { transition-duration: 150ms; }
 button, select { cursor: pointer; }
 button:disabled { cursor: not-allowed; }
 ::selection { color: white; background: #2563eb; }
+
+:focus-visible { outline: 2px solid #7c3aed; outline-offset: 2px; }
+.skip-link { position: fixed; left: 1rem; top: -4rem; z-index: 100; border-radius: .75rem; background: #fff; padding: .75rem 1rem; color: #4c1d95; box-shadow: 0 8px 30px rgba(15, 23, 42, .25); }
+.skip-link:focus { top: 1rem; }
+html[data-density="compact"] main .p-5 { padding: 1rem; }
+html[data-density="compact"] main .py-3 { padding-top: .55rem; padding-bottom: .55rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+
+@media print {
+  aside, header, [role="toolbar"], .skip-link { display: none !important; }
+  main { padding: 0 !important; }
+}
 
 .vega-embed { width: 100%; }
 .vega-embed > svg, .vega-embed > canvas { max-width: 100%; height: auto; }

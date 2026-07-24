@@ -49,11 +49,23 @@ class DatabaseConnector[ConfigurationT: DatabaseConnection](
             cursor = self._connection.cursor()
             cursor.execute(self._select_statement())
             columns = tuple(str(item[0]) for item in cursor.description or ())
-            rows = [tuple(row) for row in cursor.fetchall()]
+            rows = [
+                tuple(row) for row in cursor.fetchmany(self.configuration.row_limit + 1)
+            ]
+            if len(rows) > self.configuration.row_limit:
+                raise LoadFailure(
+                    "Relational source exceeded the configured row limit",
+                    source_type=self.configuration.source_type,
+                )
             table = table_from_rows(
                 columns, rows, source_type=self.configuration.source_type
             )
-            return build_canonical_dataset(self.configuration.table, table)
+            return build_canonical_dataset(
+                self.configuration.table,
+                table,
+                source_type=self.configuration.source_type,
+                created_at=self._created_at,
+            )
         except (ConnectionFailure, LoadFailure):
             raise
         except Exception as error:
@@ -91,10 +103,7 @@ class DatabaseConnector[ConfigurationT: DatabaseConnection](
         if self.configuration.schema_name:
             parts.insert(0, self.configuration.schema_name)
         quoted = ".".join(self._quote(part) for part in parts)
-        statement = f"SELECT * FROM {quoted}"
-        if self.configuration.row_limit is not None:
-            statement = f"{statement} LIMIT {self.configuration.row_limit}"
-        return statement
+        return f"SELECT * FROM {quoted} ORDER BY 1 LIMIT {self.configuration.row_limit}"
 
     def _quote(self, identifier: str) -> str:
         return f"{self.quote_character}{identifier}{self.quote_character}"

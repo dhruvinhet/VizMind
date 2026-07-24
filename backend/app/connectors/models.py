@@ -66,6 +66,7 @@ class ParquetConnection(ConnectionConfiguration):
     source_type: Literal[SourceType.PARQUET] = SourceType.PARQUET
     path: Path
     columns: tuple[NonEmptyString, ...] | None = None
+    row_limit: int = Field(default=100_000, ge=1, le=1_000_000)
 
 
 class DatabaseConnection(ConnectionConfiguration):
@@ -73,7 +74,7 @@ class DatabaseConnection(ConnectionConfiguration):
 
     table: Identifier
     schema_name: Identifier | None = None
-    row_limit: int | None = Field(default=None, ge=1)
+    row_limit: int = Field(default=10_000, ge=1, le=100_000)
 
 
 class PostgresConnection(DatabaseConnection):
@@ -85,7 +86,7 @@ class PostgresConnection(DatabaseConnection):
     password: SecretStr
     sslmode: Literal[
         "disable", "allow", "prefer", "require", "verify-ca", "verify-full"
-    ] = "prefer"
+    ] = "require"
 
 
 class MySQLConnection(DatabaseConnection):
@@ -114,6 +115,13 @@ class SqlServerConnection(DatabaseConnection):
     encrypt: bool = True
     trust_server_certificate: bool = False
 
+    @field_validator("driver")
+    @classmethod
+    def validate_driver(cls, value: str) -> str:
+        if any(character in value for character in ";{}\r\n"):
+            raise ValueError("driver contains unsafe connection-string characters")
+        return value
+
 
 class RestConnection(ConnectionConfiguration):
     source_type: Literal[SourceType.REST] = SourceType.REST
@@ -123,6 +131,9 @@ class RestConnection(ConnectionConfiguration):
     records_path: str | None = None
     timeout_seconds: float = Field(default=30.0, gt=0.0, le=300.0)
     verify_tls: bool = True
+    allow_private_networks: bool = False
+    max_response_bytes: int = Field(default=10 * 1024 * 1024, ge=1024)
+    max_records: int = Field(default=100_000, ge=1, le=1_000_000)
 
     @field_validator("records_path")
     @classmethod

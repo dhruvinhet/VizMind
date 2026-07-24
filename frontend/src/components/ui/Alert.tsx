@@ -11,5 +11,5 @@ const config = {
 
 export function Alert({ title, children, tone = 'info' }: { title: string; children?: ReactNode; tone?: Tone }) {
   const { Icon, style } = config[tone]
-  return <div role="alert" className={`flex gap-3 rounded-xl border p-4 ${style}`}><Icon className="mt-0.5 h-5 w-5 shrink-0" /><div><p className="font-semibold">{title}</p>{children && <div className="mt-1 text-sm opacity-80">{children}</div>}</div></div>
+  return <div role="alert" className={`flex gap-3 rounded-xl border p-4 ${style}`}><Icon aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0" /><div className="min-w-0"><p className="font-semibold">{title}</p>{children && <div className="mt-1 text-sm opacity-80">{children}</div>}</div></div>
 }

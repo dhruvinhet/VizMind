@@ -40,8 +40,30 @@ SEMANTIC_RESPONSE = """
 class FailingSemanticService:
     """Synchronous semantic port that exposes a predictable stage failure."""
 
-    def parse(self, query: str) -> IntentTensor:
+    def parse(
+        self,
+        query: str,
+        *,
+        allowed_fields: tuple[str, ...] | None = None,
+    ) -> IntentTensor:
+        del allowed_fields
         raise RuntimeError(f"semantic unavailable for: {query}")
+
+
+class StaticSemanticService:
+    """Return one explicit intent through the schema-aware sync port."""
+
+    def __init__(self, intent: IntentTensor) -> None:
+        self._intent = intent
+
+    def parse(
+        self,
+        query: str,
+        *,
+        allowed_fields: tuple[str, ...] | None = None,
+    ) -> IntentTensor:
+        del query, allowed_fields
+        return self._intent
 
 
 def _source(tmp_path: Path) -> Path:
@@ -116,6 +138,95 @@ def test_workflow_reconciles_aggregation_language_with_dataset_columns(
     assert context.renderer_output is not None
     specification = cast(dict[str, Any], context.renderer_output.specification)
     assert specification["encoding"]["y"]["field"] == "sales"
+
+
+def test_hallucinated_fields_fail_before_planning(tmp_path: Path) -> None:
+    """Unknown semantic fields can never produce a plan or renderer output."""
+    intent = IntentTensor(
+        original_query="Show ghost revenue by ghost region.",
+        task="comparison",
+        measures=["GhostRevenue"],
+        dimensions=["GhostRegion"],
+        confidence=1.0,
+    )
+
+    context = WorkflowEngine(StaticSemanticService(intent)).execute(
+        _source(tmp_path),
+        intent.original_query,
+    )
+
+    assert context.status is WorkflowStatus.FAILED
+    assert context.execution_metadata.failed_stage is StageName.SEMANTIC
+    assert context.visualization_plan is None
+    assert context.renderer_output is None
+    assert context.errors[0].exception_type == "FieldResolutionError"
+    assert context.errors[0].details == ("GhostRevenue",)
+
+
+def test_invalid_dataset_grounded_plan_is_explained_but_never_rendered(
+    tmp_path: Path,
+) -> None:
+    """Authoritative validation blocks renderer execution and completion."""
+    intent = IntentTensor(
+        original_query="Compare region by sales.",
+        task="comparison",
+        measures=["region"],
+        dimensions=["sales"],
+        chart_preferences=["bar"],
+        confidence=1.0,
+    )
+
+    context = WorkflowEngine(StaticSemanticService(intent)).execute(
+        _source(tmp_path),
+        intent.original_query,
+    )
+
+    assert context.status is WorkflowStatus.FAILED
+    assert context.validation_report is not None
+    assert context.validation_report.is_valid is False
+    assert context.explanation is not None
+    assert context.renderable_visualization is None
+    assert context.renderer_output is None
+    assert context.execution_metadata.failed_stage is StageName.VALIDATION
+    assert StageName.RENDERING not in context.execution_metadata.completed_stages
+    assert context.errors[0].code == "validation_blocked"
+
+
+def test_categorical_frequency_question_is_grounded_and_rendered(
+    tmp_path: Path,
+) -> None:
+    """Provider role mistakes become a counted categorical comparison."""
+    source = tmp_path / "farms.csv"
+    source.write_text(
+        "farm_id,region,crop_type\n"
+        "F1,North,Wheat\n"
+        "F2,North,Rice\n"
+        "F3,South,Wheat\n",
+        encoding="utf-8",
+    )
+    intent = IntentTensor(
+        original_query="In which region what crop type is more?",
+        task="comparison",
+        dimensions=["region"],
+        measures=["crop_type"],
+        chart_preferences=["bar"],
+        confidence=1.0,
+    )
+
+    context = WorkflowEngine(StaticSemanticService(intent)).execute(
+        source,
+        intent.original_query,
+    )
+
+    assert context.status is WorkflowStatus.COMPLETED
+    assert context.intent_tensor is not None
+    assert context.intent_tensor.dimensions == ["region", "crop_type"]
+    assert context.intent_tensor.aggregations[0].function == "count"
+    assert context.validation_report is not None
+    assert context.validation_report.is_valid is True
+    assert context.renderer_output is not None
+    specification = cast(dict[str, Any], context.renderer_output.specification)
+    assert specification["encoding"]["y"]["aggregate"] == "count"
 
 
 def test_stage_execution_order_is_observable_through_internal_events(
@@ -249,7 +360,7 @@ def test_repeated_execution_has_identical_domain_outputs(tmp_path: Path) -> None
     first = engine.execute(source, "Show total sales by region.")
     second = engine.execute(source, "Show total sales by region.")
 
-    assert first.workflow_id == second.workflow_id
+    assert first.workflow_id != second.workflow_id
     assert first.dataset == second.dataset
     assert first.intent_tensor == second.intent_tensor
     assert first.visualization_plan == second.visualization_plan

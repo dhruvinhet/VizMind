@@ -59,7 +59,17 @@ class Dataset(BaseModel):
 
     dataset_id: NonEmptyString
     name: NonEmptyString
-    source_type: Literal["csv", "excel", "json"]
+    source_type: Literal[
+        "csv",
+        "excel",
+        "json",
+        "postgres",
+        "mysql",
+        "sqlite",
+        "sqlserver",
+        "rest",
+        "parquet",
+    ]
     row_count: int = Field(ge=1)
     column_count: int = Field(ge=1)
     columns: tuple[Column, ...]

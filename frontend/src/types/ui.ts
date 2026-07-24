@@ -5,6 +5,7 @@ export interface NotificationItem {
   title: string
   message?: string
   tone: NotificationTone
+  diagnostics?: string
 }
 
 export interface WorkflowHistoryItem {
@@ -13,4 +14,7 @@ export interface WorkflowHistoryItem {
   chartType: string
   status: string
   createdAt: string
+  uploadId?: string
 }
+
+export type ThemePreference = 'light' | 'dark' | 'system'

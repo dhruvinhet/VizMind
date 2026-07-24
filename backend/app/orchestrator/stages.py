@@ -23,14 +23,20 @@ from app.orchestrator.models import StageName, WorkflowErrorInfo
 from app.planning.planner import PlanningEngine
 from app.rendering.exceptions import RendererError
 from app.rendering.renderer import RenderingEngine
-from app.services.field_resolution import resolve_intent_fields
+from app.services.field_resolution import FieldResolutionError, resolve_intent_fields
+from app.services.intent_grounding import ground_intent_roles
 from app.services.semantic_understanding import SemanticUnderstandingService
 
 
 class SynchronousSemanticService(Protocol):
     """Synchronous orchestration port for semantic understanding."""
 
-    def parse(self, query: str) -> IntentTensor:
+    def parse(
+        self,
+        query: str,
+        *,
+        allowed_fields: tuple[str, ...] | None = None,
+    ) -> IntentTensor:
         """Return the existing semantic service output."""
         ...
 
@@ -41,12 +47,19 @@ class SemanticServiceBridge:
     def __init__(self, service: SemanticUnderstandingService) -> None:
         self._service = service
 
-    def parse(self, query: str) -> IntentTensor:
+    def parse(
+        self,
+        query: str,
+        *,
+        allowed_fields: tuple[str, ...] | None = None,
+    ) -> IntentTensor:
         """Bridge one existing semantic coroutine without async orchestration."""
         try:
             asyncio.get_running_loop()
         except RuntimeError:
-            return asyncio.run(self._service.parse(query))
+            return asyncio.run(
+                self._service.parse(query, allowed_fields=allowed_fields)
+            )
         raise RuntimeError("WorkflowEngine cannot run inside an active event loop")
 
 
@@ -102,13 +115,17 @@ class SemanticStage(WorkflowStage):
 
     def execute(self, context: WorkflowContext) -> WorkflowContext:
         try:
-            intent = self._service.parse(context.user_query)
             if context.dataset is None:
                 raise ValueError("Dataset stage did not produce a Dataset")
+            intent = self._service.parse(
+                context.user_query,
+                allowed_fields=context.dataset.raw_dataframe.columns,
+            )
             intent = resolve_intent_fields(
                 intent,
                 context.dataset.raw_dataframe.columns,
             )
+            intent = ground_intent_roles(intent, context.dataset)
         except Exception as error:
             raise _stage_exception(
                 SemanticStageError,
@@ -133,7 +150,7 @@ class PlanningStage(WorkflowStage):
         try:
             if context.intent_tensor is None:
                 raise ValueError("Semantic stage did not produce an IntentTensor")
-            plan, trace = self._engine.plan(context.intent_tensor)
+            plan, trace = self._engine.plan(context.intent_tensor, context.dataset)
         except Exception as error:
             raise _stage_exception(
                 PlanningStageError,
@@ -160,7 +177,12 @@ class ValidationStage(WorkflowStage):
         try:
             if context.visualization_plan is None:
                 raise ValueError("Planning stage did not produce a VisualizationPlan")
-            report = self._validator.validate(context.visualization_plan)
+            if context.dataset is None:
+                raise ValueError("Dataset stage did not produce a Dataset")
+            report = self._validator.validate(
+                context.visualization_plan,
+                context.dataset,
+            )
         except Exception as error:
             raise _stage_exception(
                 ValidationStageError,
@@ -220,11 +242,49 @@ class RenderingStage(WorkflowStage):
         try:
             if context.visualization_plan is None:
                 raise ValueError("Planning stage did not produce a VisualizationPlan")
+            if context.validation_report is None:
+                raise ValueError("Validation stage did not produce a ValidationReport")
+            if not context.validation_report.is_valid:
+                raise ValueError("Invalid visualization plans cannot be rendered")
+            if context.dataset is None:
+                raise ValueError("Dataset stage did not produce a Dataset")
+            referenced_fields = {
+                encoding.field
+                for encoding in (
+                    context.visualization_plan.x_encoding,
+                    context.visualization_plan.y_encoding,
+                    context.visualization_plan.color_encoding,
+                    context.visualization_plan.size_encoding,
+                    context.visualization_plan.facet_encoding,
+                )
+                if encoding is not None
+            }
+            referenced_fields.update(
+                item.measure for item in context.visualization_plan.aggregation_plan
+            )
+            referenced_fields.update(
+                item.field for item in context.visualization_plan.filters
+            )
+            referenced_fields.update(
+                item.field for item in context.visualization_plan.sorting
+            )
+            available_fields = set(context.dataset.raw_dataframe.columns)
+            unknown_fields = tuple(sorted(referenced_fields - available_fields))
+            if unknown_fields:
+                raise ValueError(
+                    "Rendering plan references unknown fields: "
+                    + ", ".join(unknown_fields)
+                )
             renderable = self._engine.map_plan(context.visualization_plan)
             output = self._engine.render_visualization(
                 renderable,
                 context.renderer_name,
             )
+            alternatives = self._engine.render_alternatives(
+                context.visualization_plan,
+                context.renderer_name,
+            )
+            output = output.model_copy(update={"alternatives": alternatives})
         except Exception as error:
             raise _stage_exception(
                 RenderingStageError,
@@ -251,6 +311,8 @@ def _stage_exception(
         details = tuple(issue.code for issue in error.issues)
     elif isinstance(error, RendererError):
         details = tuple(issue.code for issue in error.issues)
+    elif isinstance(error, FieldResolutionError):
+        details = error.fields
     return exception_type(
         WorkflowErrorInfo(
             code=code,

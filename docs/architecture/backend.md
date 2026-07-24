@@ -10,6 +10,7 @@ The Python package is rooted at `backend/app` and distributed as
 | `providers` | NVIDIA NIM and Ollama LLM adapters |
 | `services` | Intent parsing and semantic understanding |
 | `planning` | Deterministic chart and encoding search |
+| `visualizations` | Discoverable chart plugins, capability detection, validation, scoring, and ranking |
 | `constraints` | Validation rules and reports |
 | `explanations` | Evidence-based explanation generation |
 | `rendering` | Renderer-neutral mapping and Vega-Lite output |
